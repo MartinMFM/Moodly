@@ -5,20 +5,56 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
 } from "react-native";
 import { FontAwesome } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { useRouter } from "expo-router";
+import { supabase } from "./utils/supabase";
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false); // Estado para mostrar/ocultar contraseña
-  const navigation = useNavigation();
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const router = useRouter();
 
-  const handleSubmit = () => {};
+  const handleSubmit = () => {
+    // Validar que los campos no estén vacíos
+    if (!email || !password) {
+      setErrorMessage("Todos los campos son obligatorios.");
+      return;
+    }
+
+    // Iniciar sesión
+    supabase.auth.signInWithPassword({ email, password }).then(({ error }) => {
+      if (error) {
+        console.log("Error:", error.message);
+        if (error.message.includes("Invalid login credentials")) {
+          setErrorMessage(
+            "El correo electrónico o la contraseña son incorrectos."
+          );
+        }
+        if (error.message.includes("invalid email")) {
+          setErrorMessage("El correo electrónico no es válido.");
+        }
+        if (error.message.includes("User not found")) {
+          setErrorMessage("El usuario no está registrado.");
+        }
+        if (error.message.includes("password is required")) {
+          setErrorMessage("La contraseña es obligatoria.");
+        }
+        if (
+          error.message.includes("Password should be at least 6 characters")
+        ) {
+          setErrorMessage("La contraseña debe tener al menos 6 caracteres.");
+        }
+      } else {
+        setErrorMessage("");
+        alert("Inicio de sesión exitoso.");
+        router.push("/inicio");
+      }
+    });
+  };
 
   const toggleShowPassword = () => {
     setShowPassword(!showPassword); // Alternar entre mostrar y ocultar contraseña
@@ -64,7 +100,9 @@ const Login: React.FC = () => {
           />
         </TouchableOpacity>
       </View>
-
+      {errorMessage ? (
+        <Text style={styles.errorText}>{errorMessage}</Text>
+      ) : null}
       <TouchableOpacity style={styles.button} onPress={handleSubmit}>
         <Text style={styles.buttonText}>Iniciar Sesión</Text>
       </TouchableOpacity>
@@ -74,9 +112,7 @@ const Login: React.FC = () => {
         <Text style={styles.googleButtonText}>Iniciar sesión con Google</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-      // onPress={() => router.push("/register")}
-      >
+      <TouchableOpacity onPress={() => router.push("/register")}>
         <Text style={styles.linkText}>¿No tienes una cuenta? Regístrate</Text>
       </TouchableOpacity>
     </View>
@@ -118,6 +154,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     fontSize: 16,
+  },
+  errorText: {
+    color: "red",
+    fontSize: 14,
+    marginBottom: 10,
+    textAlign: "center",
   },
   icon: {
     marginLeft: 10,

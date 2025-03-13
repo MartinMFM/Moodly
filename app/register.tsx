@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { FontAwesome } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { supabase } from "./utils/supabase";
 
 const Register: React.FC = () => {
   const [name, setName] = useState("");
@@ -15,7 +16,6 @@ const Register: React.FC = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [isProfessor, setIsProfessor] = useState(false); // Estado para el switch
   const router = useRouter();
 
   const handleRegister = async () => {
@@ -32,21 +32,47 @@ const Register: React.FC = () => {
         return;
       }
 
-      setErrorMessage(""); // Limpiar mensaje de error si el registro es exitoso
-      // router.push("/inicio");
-    } catch (error: any) {
-      console.log(error);
-      if (error.code === "auth/email-already-in-use") {
-        setErrorMessage("El correo electrónico ya está registrado.");
-      } else if (error.code === "auth/invalid-email") {
-        setErrorMessage("El correo electrónico no tiene un formato válido.");
-      } else if (error.code === "auth/weak-password") {
-        setErrorMessage("La contraseña debe tener al menos 6 caracteres.");
-      } else {
-        setErrorMessage(
-          "Ocurrió un error durante el registro. Inténtalo de nuevo."
-        );
+      // Registrar al usuario en Supabase Auth
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email,
+        password,
+      });
+
+      if (authError) {
+        if (authError.message.includes("User already registered")) {
+          setErrorMessage("El usuario ya está registrado.");
+        } else if (authError.message.includes("invalid email")) {
+          setErrorMessage("El correo electrónico no es válido.");
+        } else if (authError.message.includes("password is required")) {
+          setErrorMessage("La contraseña es obligatoria.");
+        } else if (
+          authError.message.includes("Password should be at least 6 characters")
+        ) {
+          setErrorMessage("La contraseña debe tener al menos 6 caracteres.");
+        } else {
+          setErrorMessage(authError.message);
+        }
+        return;
       }
+
+      // Guardar el nombre del usuario en la BD
+      if (authData.user) {
+        const { error: profileError } = await supabase
+          .from("usuarios")
+          .insert([{ id: authData.user.id, nombre: name, email }]);
+
+        if (profileError) {
+          setErrorMessage("Error al guardar el perfil del usuario.");
+          console.error("Error saving profile:", profileError);
+          return;
+        }
+
+        console.log("User signed up and profile saved:", authData.user);
+        setErrorMessage("");
+        router.push("/inicio");
+      }
+    } catch (error: any) {
+      setErrorMessage(error.message);
     }
   };
 
