@@ -3,8 +3,8 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image, Text, View } from "react-native";
 import PantallaPrincipal from "./components/PantallaPrincipal";
-import Ejercicios from "./components/Ejercicios";
 import Perfil from "./components/Perfil";
+import Actividades from "./components/Actividades";
 
 type IconName =
   | "home"
@@ -27,7 +27,8 @@ export default function InicioTabs() {
         tabBarIcon: ({ color, size }) => {
           let iconName: IconName = "home"; // Valor predeterminado
           if (route.name === "Inicio") iconName = "home";
-          else if (route.name === "Ejercicios") iconName = "add-circle-outline";
+          else if (route.name === "Actividades")
+            iconName = "add-circle-outline";
           // else if (route.name === "Logros") iconName = "emoji-events";
           else if (route.name === "Perfil") iconName = "person";
           // else if (route.name === "Aula") iconName = "category"; // Icono para Aula
@@ -45,8 +46,8 @@ export default function InicioTabs() {
         options={{ headerShown: false }}
       />
       <Tab.Screen
-        name="Ejercicios"
-        component={Ejercicios}
+        name="Actividades"
+        component={Actividades}
         options={{ headerShown: false }}
       />
       <Tab.Screen
