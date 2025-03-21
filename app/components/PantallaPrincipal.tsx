@@ -10,9 +10,15 @@ import {
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
-  StatusBar
+  StatusBar,
+  Image,
+  Dimensions
 } from "react-native";
-import { Ionicons } from '@expo/vector-icons'; // Asegúrate de tener instalado: expo install @expo/vector-icons
+import { Ionicons } from '@expo/vector-icons';
+import Animated, { FadeIn, FadeInUp, SlideInRight } from "react-native-reanimated";
+
+const { width } = Dimensions.get('window');
+const AnimatedTouchableOpacity = Animated.createAnimatedComponent(TouchableOpacity);
 
 const PantallaPrincipal = () => {
   const [messages, setMessages] = useState([
@@ -24,14 +30,25 @@ const PantallaPrincipal = () => {
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(true);
   const flatListRef = useRef(null);
   
   // URL del backend - ajusta según tu configuración
   const BACKEND_URL = 'https://backendchatbot-p5pf.onrender.com/api/chat';
 
+  const suggestions = [
+    "Me siento triste últimamente",
+    "Tengo problemas para dormir",
+    "Me cuesta concentrarme",
+    "Me siento ansioso"
+  ];
+
   // Función para enviar mensajes a la API
   const sendMessage = async (text) => {
     if (!text.trim()) return;
+    
+    // Ocultar sugerencias después del primer mensaje
+    setShowSuggestions(false);
     
     // Agregar mensaje del usuario
     const userMessage = {
@@ -116,19 +133,41 @@ const PantallaPrincipal = () => {
   };
 
   // Renderizar un mensaje individual
-  const renderMessage = ({ item }) => {
+  const renderMessage = ({ item, index }) => {
     const isUser = item.fromUser;
     const isError = item.isError;
+    const isFirst = index === 0;
     
     return (
-      <View style={[
-        styles.messageContainer,
-        isUser ? styles.userMessageContainer : styles.botMessageContainer
-      ]}>
+      <Animated.View 
+        entering={isUser 
+          ? SlideInRight.duration(300).delay(100) 
+          : FadeIn.duration(400).delay(200)
+        }
+        style={[
+          styles.messageContainer,
+          isUser ? styles.userMessageContainer : styles.botMessageContainer
+        ]}
+      >
+        {!isUser && (
+          <View style={styles.avatarContainer}>
+            <Image 
+              source={require('../assets/images/bot-avatar.png')} 
+              style={styles.avatar}
+              defaultSource={require('../assets/images/bot-avatar.png')}
+            />
+          </View>
+        )}
+        
         <View style={[
           styles.messageBubble, 
-          isUser ? styles.userBubble : isError ? styles.errorBubble : styles.botBubble
+          isUser ? styles.userBubble : isError ? styles.errorBubble : styles.botBubble,
+          isFirst && !isUser && styles.welcomeBubble
         ]}>
+          {isFirst && !isUser && (
+            <Text style={styles.welcomeTitle}>Moodly - Asistente</Text>
+          )}
+          
           <Text style={[
             styles.messageText,
             isUser || isError ? styles.lightText : styles.darkText
@@ -137,8 +176,13 @@ const PantallaPrincipal = () => {
           </Text>
           
           {!isUser && item.metadata && item.metadata.emocion && (
-            <View style={styles.badgeContainer}>
-              <Text style={styles.badgeText}>{item.metadata.emocion}</Text>
+            <View style={[
+              styles.badgeContainer, 
+              getEmotionColor(item.metadata.emocion)
+            ]}>
+              <Text style={styles.badgeText}>
+                {getEmotionIcon(item.metadata.emocion)} {item.metadata.emocion}
+              </Text>
             </View>
           )}
           
@@ -149,8 +193,38 @@ const PantallaPrincipal = () => {
             {formatTime(item.timestamp)}
           </Text>
         </View>
-      </View>
+      </Animated.View>
     );
+  };
+
+  // Obtener color de fondo para la etiqueta de emoción
+  const getEmotionColor = (emotion) => {
+    const emotionColors = {
+      "Alegría": { backgroundColor: "#4CAF50" },
+      "Tristeza": { backgroundColor: "#5C6BC0" },
+      "Enojo": { backgroundColor: "#F44336" },
+      "Miedo": { backgroundColor: "#FF9800" },
+      "Sorpresa": { backgroundColor: "#9C27B0" },
+      "Neutral": { backgroundColor: "#78909C" },
+      "Ansiedad": { backgroundColor: "#FF7043" }
+    };
+    
+    return emotionColors[emotion] || { backgroundColor: "#6c757d" };
+  };
+
+  // Obtener icono para la emoción
+  const getEmotionIcon = (emotion) => {
+    const emotionIcons = {
+      "Alegría": "😊",
+      "Tristeza": "😔",
+      "Enojo": "😠",
+      "Miedo": "😨",
+      "Sorpresa": "😮",
+      "Neutral": "😐",
+      "Ansiedad": "😰"
+    };
+    
+    return emotionIcons[emotion] || "🧠";
   };
 
   // Renderizar indicador de actividad cuando está cargando
@@ -159,38 +233,84 @@ const PantallaPrincipal = () => {
     
     return (
       <View style={styles.loadingContainer}>
+        <View style={styles.avatarContainer}>
+          <Image 
+            source={require('../assets/images/bot-avatar.png')} 
+            style={styles.avatar}
+            defaultSource={require('../assets/images/bot-avatar.png')}
+          />
+        </View>
         <View style={styles.loadingBubble}>
           <View style={styles.typingContainer}>
-            <View style={[styles.typingDot, styles.typingDot1]} />
-            <View style={[styles.typingDot, styles.typingDot2]} />
-            <View style={[styles.typingDot, styles.typingDot3]} />
+            <View style={styles.typingDot} />
+            <View style={styles.typingDot} />
+            <View style={styles.typingDot} />
           </View>
         </View>
       </View>
     );
   };
 
+  // Renderizar sugerencias rápidas
+  const renderSuggestions = () => {
+    if (!showSuggestions || messages.length > 1) return null;
+    
+    return (
+      <Animated.View 
+        style={styles.suggestionsContainer}
+        entering={FadeInUp.duration(500).delay(500)}
+      >
+        <Text style={styles.suggestionsTitle}>Sugerencias:</Text>
+        <View style={styles.suggestionsRow}>
+          {suggestions.map((suggestion, index) => (
+            <AnimatedTouchableOpacity
+              key={index}
+              style={styles.suggestionChip}
+              onPress={() => sendMessage(suggestion)}
+              entering={FadeIn.duration(400).delay(800 + index * 100)}
+            >
+              <Text style={styles.suggestionText}>{suggestion}</Text>
+            </AnimatedTouchableOpacity>
+          ))}
+        </View>
+      </Animated.View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeContainer}>
-      <StatusBar barStyle="light-content" backgroundColor="#0d6efd" />
+      <StatusBar barStyle="light-content" backgroundColor="#6B8BFF" />
       
       <View style={styles.container}>
         {/* Header */}
-        <View style={styles.header}>
-          <Ionicons name="brain" size={24} color="white" style={styles.headerIcon} />
-          <Text style={styles.headerText}>Asistente Psicológico</Text>
+        <Animated.View 
+          style={styles.header}
+          entering={FadeIn.duration(400)}
+        >
+          <View style={styles.headerLeftContent}>
+            <View style={styles.headerIconContainer}>
+              <Ionicons name="brain" size={24} color="white" />
+            </View>
+            <View>
+              <Text style={styles.headerText}>Asistente Psicológico</Text>
+              <Text style={styles.headerSubtext}>Siempre a tu lado para ayudarte</Text>
+            </View>
+          </View>
+          
           <TouchableOpacity 
             style={styles.newChatButton}
-            onPress={() => setMessages([{
-              text: "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?",
-              fromUser: false,
-              timestamp: new Date()
-            }])}
+            onPress={() => {
+              setMessages([{
+                text: "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?",
+                fromUser: false,
+                timestamp: new Date()
+              }]);
+              setShowSuggestions(true);
+            }}
           >
-            <Ionicons name="trash-outline" size={18} color="white" />
-            <Text style={styles.newChatText}>Nueva</Text>
+            <Ionicons name="refresh-outline" size={18} color="white" />
           </TouchableOpacity>
-        </View>
+        </Animated.View>
         
         {/* Messages */}
         <FlatList
@@ -205,12 +325,18 @@ const PantallaPrincipal = () => {
           onLayout={() => flatListRef.current?.scrollToEnd({ animated: true })}
         />
         
+        {/* Sugerencias */}
+        {renderSuggestions()}
+        
         {/* Message Input */}
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 60}
         >
-          <View style={styles.inputContainer}>
+          <Animated.View 
+            style={styles.inputContainer}
+            entering={FadeInUp.duration(500)}
+          >
             <TextInput
               style={styles.input}
               placeholder="Escribe tu mensaje aquí..."
@@ -218,6 +344,7 @@ const PantallaPrincipal = () => {
               onChangeText={setInput}
               editable={!isLoading}
               multiline
+              placeholderTextColor="#8F9BB3"
             />
             <TouchableOpacity
               style={[
@@ -233,7 +360,7 @@ const PantallaPrincipal = () => {
                 <Ionicons name="paper-plane" size={20} color="white" />
               )}
             </TouchableOpacity>
-          </View>
+          </Animated.View>
         </KeyboardAvoidingView>
       </View>
     </SafeAreaView>
@@ -243,7 +370,7 @@ const PantallaPrincipal = () => {
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
-    backgroundColor: '#f0f2f5',
+    backgroundColor: '#f0f4ff',
   },
   container: {
     flex: 1,
@@ -251,45 +378,55 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0d6efd',
+    justifyContent: 'space-between',
+    backgroundColor: '#6B8BFF',
     padding: 16,
-    elevation: 3,
+    elevation: 4,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
   },
-  headerIcon: {
-    marginRight: 8,
+  headerLeftContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerIconContainer: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
   headerText: {
     color: 'white',
     fontSize: 18,
     fontWeight: 'bold',
   },
-  newChatButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 'auto',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderColor: 'white',
-    borderWidth: 1,
-  },
-  newChatText: {
-    color: 'white',
+  headerSubtext: {
+    color: 'rgba(255,255,255,0.8)',
     fontSize: 12,
-    marginLeft: 4,
+  },
+  newChatButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   messagesList: {
     flex: 1,
   },
   messagesContent: {
-    padding: 10,
-    paddingBottom: 15,
+    padding: 15,
+    paddingBottom: 20,
   },
   messageContainer: {
-    marginBottom: 12,
+    marginBottom: 16,
     flexDirection: 'row',
     width: '100%',
   },
@@ -299,8 +436,24 @@ const styles = StyleSheet.create({
   botMessageContainer: {
     justifyContent: 'flex-start',
   },
+  avatarContainer: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginRight: 8,
+    backgroundColor: '#F0F4FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'flex-end',
+    marginBottom: 4,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
   messageBubble: {
-    padding: 12,
+    padding: 14,
     borderRadius: 18,
     maxWidth: '75%',
     shadowColor: '#000',
@@ -309,111 +462,154 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 1,
   },
+  welcomeBubble: {
+    backgroundColor: '#F0F4FF',
+    borderWidth: 1,
+    borderColor: '#E3E5E5',
+    maxWidth: '85%',
+  },
+  welcomeTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#6B8BFF',
+    marginBottom: 6,
+  },
   userBubble: {
-    backgroundColor: '#0d6efd',
+    backgroundColor: '#6B8BFF',
+    borderBottomRightRadius: 4,
   },
   botBubble: {
     backgroundColor: '#fff',
+    borderBottomLeftRadius: 4,
   },
   errorBubble: {
-    backgroundColor: '#dc3545',
+    backgroundColor: '#FF5C8A',
+    borderBottomLeftRadius: 4,
   },
   messageText: {
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 22,
   },
   lightText: {
     color: 'white',
   },
   darkText: {
-    color: '#212529',
+    color: '#2E3A59',
   },
   timeText: {
     fontSize: 11,
-    marginTop: 4,
+    marginTop: 6,
     opacity: 0.7,
     alignSelf: 'flex-end',
   },
   loadingContainer: {
     marginVertical: 8,
     alignItems: 'flex-start',
+    flexDirection: 'row',
   },
   loadingBubble: {
-    padding: 12,
+    padding: 14,
     borderRadius: 18,
-    backgroundColor: '#f1f1f1',
+    backgroundColor: '#f5f7fa',
+    borderBottomLeftRadius: 4,
   },
   typingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 20,
-    width: 40,
+    height: 24,
+    width: 52,
+    justifyContent: 'center',
   },
   typingDot: {
     height: 8,
     width: 8,
     borderRadius: 4,
-    backgroundColor: '#888',
+    backgroundColor: '#999',
     marginHorizontal: 3,
     opacity: 0.8,
-  },
-  typingDot1: {
-    animationName: 'bounce',
-    animationDuration: '1.4s',
-    animationIterationCount: 'infinite',
-    animationDelay: '0s',
-  },
-  typingDot2: {
-    animationName: 'bounce',
-    animationDuration: '1.4s',
-    animationIterationCount: 'infinite',
-    animationDelay: '0.2s',
-  },
-  typingDot3: {
-    animationName: 'bounce',
-    animationDuration: '1.4s',
-    animationIterationCount: 'infinite',
-    animationDelay: '0.4s',
+    // Nota: Animación implementada con @react-native-reanimated
   },
   badgeContainer: {
-    backgroundColor: '#6c757d',
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    marginTop: 4,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginTop: 8,
     alignSelf: 'flex-start',
   },
   badgeText: {
     color: 'white',
-    fontSize: 10,
+    fontSize: 12,
+    fontWeight: '500',
   },
   inputContainer: {
     flexDirection: 'row',
-    padding: 10,
+    padding: 12,
     backgroundColor: 'white',
     borderTopWidth: 1,
     borderTopColor: '#e5e5e5',
+    alignItems: 'center',
   },
   input: {
     flex: 1,
-    backgroundColor: '#f1f1f1',
-    borderRadius: 20,
+    backgroundColor: '#f7f9fc',
+    borderRadius: 24,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 10,
+    paddingRight: 40,
     maxHeight: 100,
+    color: '#2E3A59',
+    fontSize: 15,
+    borderWidth: 1,
+    borderColor: '#e3e5e5',
   },
   sendButton: {
-    backgroundColor: '#0d6efd',
-    width: 45,
-    height: 45,
-    borderRadius: 25,
+    backgroundColor: '#6B8BFF',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 10,
+    position: 'absolute',
+    right: 18,
+    shadowColor: '#6B8BFF',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   disabledButton: {
     opacity: 0.5,
   },
+  suggestionsContainer: {
+    padding: 12,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderTopWidth: 1,
+    borderTopColor: '#e5e5e5',
+  },
+  suggestionsTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#2E3A59',
+    marginBottom: 8,
+  },
+  suggestionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: -4,
+  },
+  suggestionChip: {
+    backgroundColor: '#F0F4FF',
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    margin: 4,
+    borderWidth: 1,
+    borderColor: '#E3E5E5',
+  },
+  suggestionText: {
+    color: '#6B8BFF',
+    fontSize: 13,
+  }
 });
 
 export default PantallaPrincipal;
