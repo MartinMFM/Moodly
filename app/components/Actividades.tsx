@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -17,11 +17,12 @@ import Animated, {
   withTiming,
   FadeIn,
 } from "react-native-reanimated";
+import { useActivities } from "./activities/hooks/useActivities";
+import { Activity } from "../utils/obtenerDatosSupabase";
 
-// Importaciones de componentes
+// Componentes
 import ActivityCard from "./activities/ActivityCard";
 import ActivityDetails from "./activities/ActivityDetails";
-import { CATEGORIES } from "./activities/data";
 import EmptyState from "./activities/EmptyState";
 import LoadingSkeleton from "./activities/LoadingSkeleton";
 import CategoryTabs from "./activities/CategoryTabs";
@@ -33,52 +34,41 @@ const { width } = Dimensions.get("window");
 
 const Actividades = () => {
   const [searchQuery, setSearchQuery] = useState("");
-  const [categories, setCategories] = useState(CATEGORIES);
   const [activeCategory, setActiveCategory] = useState("1");
-  const [selectedActivity, setSelectedActivity] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [selectedActivity, setSelectedActivity] = useState<Activity | null>(
+    null
+  );
   const [showSearch, setShowSearch] = useState(false);
   const searchHeight = useSharedValue(0);
 
-  // Simular carga
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, []);
+  const {
+    categories,
+    userProgress,
+    isLoading,
+    error,
+    toggleFavorite,
+    updateProgress,
+    refresh,
+  } = useActivities();
 
-  const toggleFavorite = (activityId) => {
-    const updatedCategories = categories.map((category) => {
-      const updatedActivities = category.activities.map((activity) => {
-        if (activity.id === activityId) {
-          return { ...activity, favorite: !activity.favorite };
-        }
-        return activity;
-      });
-      return { ...category, activities: updatedActivities };
-    });
-    setCategories(updatedCategories);
-  };
-
-  const handleActivityPress = (activity) => {
+  const handleActivityPress = (activity: Activity) => {
     setSelectedActivity(activity);
   };
 
   const filterActivities = () => {
     const currentCategory = categories.find((cat) => cat.id === activeCategory);
+    if (!currentCategory?.activities) return [];
+
     if (!searchQuery) return currentCategory.activities;
     return currentCategory.activities.filter((activity) =>
       activity.title.toLowerCase().includes(searchQuery.toLowerCase())
     );
   };
 
-  const searchAnimatedStyle = useAnimatedStyle(() => {
-    return {
-      height: searchHeight.value,
-      opacity: searchHeight.value > 0 ? 1 : 0,
-    };
-  });
+  const searchAnimatedStyle = useAnimatedStyle(() => ({
+    height: searchHeight.value,
+    opacity: searchHeight.value > 0 ? 1 : 0,
+  }));
 
   const toggleSearch = () => {
     if (showSearch) {
@@ -94,25 +84,37 @@ const Actividades = () => {
   const currentCategory = categories.find((cat) => cat.id === activeCategory);
   const filteredActivities = filterActivities();
 
-  if (selectedActivity) {
+  if (selectedActivity && currentCategory) {
     return (
-      <ActivityDetails 
-        activity={selectedActivity} 
+      <ActivityDetails
+        activity={selectedActivity}
         currentCategory={currentCategory}
-        onClose={() => setSelectedActivity(null)} 
+        onClose={() => setSelectedActivity(null)}
+        updateProgress={updateProgress}
       />
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>{error}</Text>
+        <TouchableOpacity onPress={refresh} style={styles.retryButton}>
+          <Text style={styles.retryText}>Reintentar</Text>
+        </TouchableOpacity>
+      </View>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
+
       {/* Header */}
       <Animated.View style={styles.header}>
         <Text style={styles.headerTitle}>Moodly</Text>
         <Text style={styles.headerSubtitle}>Cuida tu bienestar emocional</Text>
-        
+
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.headerButton} onPress={toggleSearch}>
             <Ionicons name="search-outline" size={22} color="#2E3A59" />
@@ -124,16 +126,27 @@ const Actividades = () => {
       </Animated.View>
 
       {/* Buscador expandible */}
-      <Animated.View style={[styles.searchContainerWrapper, searchAnimatedStyle]}>
+      <Animated.View
+        style={[styles.searchContainerWrapper, searchAnimatedStyle]}
+      >
         {showSearch && (
-          <Animated.View 
+          <Animated.View
             style={styles.searchContainer}
             entering={FadeIn.duration(300)}
           >
-            <Ionicons name="search-outline" size={20} color="#A0A0A0" style={styles.searchIcon} />
+            <Ionicons
+              name="search-outline"
+              size={20}
+              color="#A0A0A0"
+              style={styles.searchIcon}
+            />
             <TextInput
               style={styles.searchInput}
-              placeholder={`Buscar en ${currentCategory.title.toLowerCase()}...`}
+              placeholder={
+                currentCategory
+                  ? `Buscar en ${currentCategory.title.toLowerCase()}...`
+                  : "Buscar..."
+              }
               value={searchQuery}
               onChangeText={setSearchQuery}
               placeholderTextColor="#A0A0A0"
@@ -149,26 +162,27 @@ const Actividades = () => {
       </Animated.View>
 
       {/* Tabs de categorías */}
-      <CategoryTabs 
-        categories={categories}
-        activeCategory={activeCategory}
-        setActiveCategory={setActiveCategory}
-        setSearchQuery={setSearchQuery}
-      />
+      {categories.length > 0 && (
+        <CategoryTabs
+          categories={categories}
+          activeCategory={activeCategory}
+          setActiveCategory={setActiveCategory}
+          setSearchQuery={setSearchQuery}
+        />
+      )}
 
       {/* Contenido principal */}
       {isLoading ? (
         <LoadingSkeleton />
       ) : (
-        <ScrollView 
-          style={styles.content}
-          showsVerticalScrollIndicator={false}
-        >
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           {/* Banner destacado */}
-          <FeaturedBanner currentCategory={currentCategory} />
+          {currentCategory && (
+            <FeaturedBanner currentCategory={currentCategory} />
+          )}
 
           {/* Progreso diario */}
-          <ProgressTracker />
+          <ProgressTracker progressData={userProgress} />
 
           {/* Estado de ánimo */}
           <MoodTracker />
@@ -176,7 +190,7 @@ const Actividades = () => {
           {/* Lista de actividades */}
           <View style={styles.listHeaderContainer}>
             <Text style={styles.listHeaderTitle}>
-              {searchQuery ? 'Resultados' : 'Actividades recomendadas'}
+              {searchQuery ? "Resultados" : "Actividades recomendadas"}
             </Text>
             <TouchableOpacity style={styles.seeAllButton}>
               <Text style={styles.seeAllText}>Ver todas</Text>
@@ -299,6 +313,28 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#6B8BFF",
     marginRight: 2,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  errorText: {
+    fontSize: 16,
+    color: "#FF3B30",
+    marginBottom: 20,
+    textAlign: "center",
+  },
+  retryButton: {
+    backgroundColor: "#007AFF",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 5,
+  },
+  retryText: {
+    color: "white",
+    fontSize: 16,
   },
 });
 

@@ -13,7 +13,8 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Una meditación guiada para reducir la ansiedad y el estrés. Te guiará a través de ejercicios de respiración y visualización para calmar tu mente y relajar tu cuerpo.",
-        image: "https://images.unsplash.com/photo-1506126613408-eca07ce68773?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1506126613408-eca07ce68773?ixlib=rb-4.0.3",
         progress: 0,
       },
       {
@@ -23,7 +24,8 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Practica la atención plena con esta meditación guiada que te ayudará a conectar con el momento presente y desarrollar mayor conciencia de tus pensamientos y emociones.",
-        image: "https://images.unsplash.com/photo-1604431696980-94e85f602d9f?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1604431696980-94e85f602d9f?ixlib=rb-4.0.3",
         progress: 35,
       },
       {
@@ -33,7 +35,8 @@ export const CATEGORIES = [
         favorite: true,
         description:
           "Esta meditación te ayudará a relajarte profundamente y preparar tu mente y cuerpo para un sueño reparador. Ideal para practicar antes de dormir.",
-        image: "https://images.unsplash.com/photo-1474418397713-7ede21d49118?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1474418397713-7ede21d49118?ixlib=rb-4.0.3",
         progress: 75,
       },
       {
@@ -43,9 +46,10 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Cultiva un sentimiento de gratitud y apreciación por las cosas positivas en tu vida con esta breve pero poderosa práctica meditativa.",
-        image: "https://images.unsplash.com/photo-1602192509154-0b900ee1f851?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1602192509154-0b900ee1f851?ixlib=rb-4.0.3",
         progress: 0,
-      }
+      },
     ],
   },
   {
@@ -62,7 +66,8 @@ export const CATEGORIES = [
         favorite: true,
         description:
           "Técnica de respiración que ayuda a reducir el estrés y aumentar la sensación de calma. Perfecta para momentos de tensión o para iniciar el día con claridad mental.",
-        image: "https://images.unsplash.com/photo-1518459031867-a89b944bffe4?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1518459031867-a89b944bffe4?ixlib=rb-4.0.3",
         progress: 50,
       },
       {
@@ -72,7 +77,8 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Serie de estiramientos suaves diseñados para liberar la tensión acumulada en el cuerpo y promover la relajación física y mental.",
-        image: "https://images.unsplash.com/photo-1599447332412-6bc6830c815d?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1599447332412-6bc6830c815d?ixlib=rb-4.0.3",
         progress: 0,
       },
       {
@@ -82,9 +88,10 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Secuencia de yoga suave y reparadora que utiliza apoyos para mantener posturas cómodas por más tiempo, permitiendo una relajación profunda.",
-        image: "https://images.unsplash.com/photo-1575052814086-f385e2e2ad1b?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1575052814086-f385e2e2ad1b?ixlib=rb-4.0.3",
         progress: 0,
-      }
+      },
     ],
   },
   {
@@ -101,7 +108,8 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Artículo informativo sobre los mecanismos de la ansiedad, sus causas y estrategias efectivas para manejarla en el día a día.",
-        image: "https://images.unsplash.com/photo-1532012197267-da84d127e765?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1532012197267-da84d127e765?ixlib=rb-4.0.3",
         progress: 0,
       },
       {
@@ -111,7 +119,8 @@ export const CATEGORIES = [
         favorite: true,
         description:
           "Guía práctica sobre pequeños hábitos diarios que pueden transformar tu bienestar mental y emocional a largo plazo.",
-        image: "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?ixlib=rb-4.0.3",
         progress: 80,
       },
       {
@@ -121,9 +130,10 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Explora cómo cultivar una actitud amable hacia ti mismo puede ser transformador para tu salud mental y tus relaciones con los demás.",
-        image: "https://images.unsplash.com/photo-1576086213369-97a306d36557?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1576086213369-97a306d36557?ixlib=rb-4.0.3",
         progress: 25,
-      }
+      },
     ],
   },
   {
@@ -140,7 +150,8 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Sonido ambiental de lluvia suave ideal para relajarse, concentrarse en el trabajo o conciliar el sueño.",
-        image: "https://images.unsplash.com/photo-1501691223387-dd0500403074?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1501691223387-dd0500403074?ixlib=rb-4.0.3",
         progress: 0,
       },
       {
@@ -150,7 +161,8 @@ export const CATEGORIES = [
         favorite: true,
         description:
           "Composición musical diseñada específicamente para acompañar prácticas de meditación o para crear un ambiente tranquilo.",
-        image: "https://images.unsplash.com/photo-1468164016595-6108e4c60c8b?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1468164016595-6108e4c60c8b?ixlib=rb-4.0.3",
         progress: 15,
       },
       {
@@ -160,7 +172,8 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "Inmersiva experiencia auditiva que recrea la tranquilidad de un bosque, con cantos de pájaros, crujidos de hojas y arroyos suaves.",
-        image: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?ixlib=rb-4.0.3",
         progress: 0,
       },
       {
@@ -170,9 +183,10 @@ export const CATEGORIES = [
         favorite: false,
         description:
           "El rítmico sonido de las olas del mar, perfecto para la relajación profunda o como ruido blanco para dormir mejor.",
-        image: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?ixlib=rb-4.0.3",
+        image:
+          "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?ixlib=rb-4.0.3",
         progress: 40,
-      }
+      },
     ],
-  }
+  },
 ];

@@ -15,6 +15,7 @@ import { useRouter } from "expo-router";
 import { supabase } from "../utils/supabase";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
+import { subirDatosBasicos } from "../utils/subirDatosSupabase";
 
 // Definir interfaz para el perfil
 interface ProfileData {
@@ -35,7 +36,7 @@ const Perfil = () => {
     activitiesCompleted: 0,
     streak: 0,
     minutesPracticed: 0,
-    favoriteActivity: "Meditación"
+    favoriteActivity: "Meditación",
   });
 
   useEffect(() => {
@@ -59,14 +60,14 @@ const Perfil = () => {
             console.error("Error fetching profile:", error.message);
           } else {
             setProfile(profileData);
-            
+
             // Simulación de datos de estadísticas
             // En una app real, estos vendrían de la base de datos
             setStats({
               activitiesCompleted: 12,
               streak: 4,
               minutesPracticed: 85,
-              favoriteActivity: "Meditación de atención plena"
+              favoriteActivity: "Meditación de atención plena",
             });
           }
         }
@@ -81,30 +82,26 @@ const Perfil = () => {
   }, []);
 
   const handleLogout = async () => {
-    Alert.alert(
-      "Cerrar sesión",
-      "¿Estás seguro que deseas cerrar sesión?",
-      [
-        {
-          text: "Cancelar",
-          style: "cancel"
+    Alert.alert("Cerrar sesión", "¿Estás seguro que deseas cerrar sesión?", [
+      {
+        text: "Cancelar",
+        style: "cancel",
+      },
+      {
+        text: "Cerrar sesión",
+        onPress: async () => {
+          setLoading(true);
+          const { error } = await supabase.auth.signOut();
+          setLoading(false);
+          if (!error) {
+            router.push("/");
+          } else {
+            Alert.alert("Error", "No se pudo cerrar sesión correctamente");
+          }
         },
-        {
-          text: "Cerrar sesión",
-          onPress: async () => {
-            setLoading(true);
-            const { error } = await supabase.auth.signOut();
-            setLoading(false);
-            if (!error) {
-              router.push("/");
-            } else {
-              Alert.alert("Error", "No se pudo cerrar sesión correctamente");
-            }
-          },
-          style: "destructive"
-        }
-      ]
-    );
+        style: "destructive",
+      },
+    ]);
   };
 
   const handleEditProfile = () => {
@@ -112,18 +109,27 @@ const Perfil = () => {
     Alert.alert("Editar perfil", "Esta funcionalidad estará disponible pronto");
   };
 
-  const handleSettings = () => {
-    // Aquí iría la navegación a la pantalla de configuración
-    Alert.alert("Configuración", "Esta funcionalidad estará disponible pronto");
+  const handleSettings = async () => {
+    const exito = await subirDatosBasicos();
+    alert(exito ? "Datos subidos!" : "Error al subir datos");
   };
 
-  const renderMenuItem = (icon: string, title: string, onPress: () => void, iconType: "Ionicons" | "MaterialCommunity" = "Ionicons") => (
+  const renderMenuItem = (
+    icon: string,
+    title: string,
+    onPress: () => void,
+    iconType: "Ionicons" | "MaterialCommunity" = "Ionicons"
+  ) => (
     <TouchableOpacity style={styles.menuItem} onPress={onPress}>
       <View style={styles.menuIconContainer}>
         {iconType === "Ionicons" ? (
           <Ionicons name={icon as any} size={22} color="#6B8BFF" />
         ) : (
-          <MaterialCommunityIcons name={icon as any} size={22} color="#6B8BFF" />
+          <MaterialCommunityIcons
+            name={icon as any}
+            size={22}
+            color="#6B8BFF"
+          />
         )}
       </View>
       <Text style={styles.menuItemText}>{title}</Text>
@@ -143,7 +149,7 @@ const Perfil = () => {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F8F9FB" />
-      
+
       {/* Header con acciones */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Mi perfil</Text>
@@ -152,38 +158,47 @@ const Perfil = () => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView 
+      <ScrollView
         style={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         {/* Perfil superior con avatar */}
-        <Animated.View 
+        <Animated.View
           style={styles.profileHeader}
           entering={FadeIn.duration(500)}
         >
           <View style={styles.avatarSection}>
             <View style={styles.avatarContainer}>
               {profile?.avatar_url ? (
-                <Image 
-                  source={{ uri: profile.avatar_url }} 
-                  style={styles.avatar} 
+                <Image
+                  source={{ uri: profile.avatar_url }}
+                  style={styles.avatar}
                 />
               ) : (
                 <View style={styles.avatarPlaceholder}>
                   <Text style={styles.avatarInitial}>
-                    {profile?.nombre?.charAt(0) || user?.email?.charAt(0).toUpperCase() || "?"}
+                    {profile?.nombre?.charAt(0) ||
+                      user?.email?.charAt(0).toUpperCase() ||
+                      "?"}
                   </Text>
                 </View>
               )}
-              <TouchableOpacity style={styles.editAvatarButton} onPress={handleEditProfile}>
+              <TouchableOpacity
+                style={styles.editAvatarButton}
+                onPress={handleEditProfile}
+              >
                 <Ionicons name="camera" size={16} color="#FFF" />
               </TouchableOpacity>
             </View>
             <View style={styles.profileInfo}>
-              <Text style={styles.profileName}>{profile?.nombre || "Usuario de Moodly"}</Text>
-              <Text style={styles.profileEmail}>{profile?.email || user?.email}</Text>
-              <TouchableOpacity 
-                style={styles.editProfileButton} 
+              <Text style={styles.profileName}>
+                {profile?.nombre || "Usuario de Moodly"}
+              </Text>
+              <Text style={styles.profileEmail}>
+                {profile?.email || user?.email}
+              </Text>
+              <TouchableOpacity
+                style={styles.editProfileButton}
                 onPress={handleEditProfile}
               >
                 <Text style={styles.editProfileText}>Editar perfil</Text>
@@ -193,38 +208,58 @@ const Perfil = () => {
         </Animated.View>
 
         {/* Tarjetas de estadísticas */}
-        <Animated.View 
+        <Animated.View
           style={styles.statsContainer}
           entering={FadeInUp.delay(200).duration(500)}
         >
           <Text style={styles.sectionTitle}>Tu progreso</Text>
           <View style={styles.statsGrid}>
             <View style={styles.statsCard}>
-              <View style={[styles.statsIconContainer, { backgroundColor: '#E3F2FD' }]}>
+              <View
+                style={[
+                  styles.statsIconContainer,
+                  { backgroundColor: "#E3F2FD" },
+                ]}
+              >
                 <Ionicons name="checkmark-circle" size={24} color="#2196F3" />
               </View>
               <Text style={styles.statsValue}>{stats.activitiesCompleted}</Text>
               <Text style={styles.statsLabel}>Actividades completadas</Text>
             </View>
-            
+
             <View style={styles.statsCard}>
-              <View style={[styles.statsIconContainer, { backgroundColor: '#E8F5E9' }]}>
+              <View
+                style={[
+                  styles.statsIconContainer,
+                  { backgroundColor: "#E8F5E9" },
+                ]}
+              >
                 <Ionicons name="flame" size={24} color="#4CAF50" />
               </View>
               <Text style={styles.statsValue}>{stats.streak}</Text>
               <Text style={styles.statsLabel}>Racha actual</Text>
             </View>
-            
+
             <View style={styles.statsCard}>
-              <View style={[styles.statsIconContainer, { backgroundColor: '#F3E5F5' }]}>
+              <View
+                style={[
+                  styles.statsIconContainer,
+                  { backgroundColor: "#F3E5F5" },
+                ]}
+              >
                 <Ionicons name="time" size={24} color="#9C27B0" />
               </View>
               <Text style={styles.statsValue}>{stats.minutesPracticed}</Text>
               <Text style={styles.statsLabel}>Minutos totales</Text>
             </View>
-            
+
             <View style={styles.statsCard}>
-              <View style={[styles.statsIconContainer, { backgroundColor: '#FFF3E0' }]}>
+              <View
+                style={[
+                  styles.statsIconContainer,
+                  { backgroundColor: "#FFF3E0" },
+                ]}
+              >
                 <Ionicons name="heart" size={24} color="#FF9800" />
               </View>
               <Text style={styles.statsValue}>
@@ -236,42 +271,41 @@ const Perfil = () => {
         </Animated.View>
 
         {/* Menú de opciones */}
-        <Animated.View 
+        <Animated.View
           style={styles.menuContainer}
           entering={FadeInUp.delay(300).duration(500)}
         >
           <Text style={styles.sectionTitle}>Configuración</Text>
-          
-          {renderMenuItem("notifications-outline", "Notificaciones", () => 
+
+          {renderMenuItem("notifications-outline", "Notificaciones", () =>
             Alert.alert("Notificaciones", "Configura tus notificaciones")
           )}
-          
-          {renderMenuItem("moon-outline", "Modo oscuro", () => 
+
+          {renderMenuItem("moon-outline", "Modo oscuro", () =>
             Alert.alert("Modo oscuro", "Cambia entre modo claro y oscuro")
           )}
-          
-          {renderMenuItem("lock-closed-outline", "Privacidad y seguridad", () => 
+
+          {renderMenuItem("lock-closed-outline", "Privacidad y seguridad", () =>
             Alert.alert("Privacidad", "Configura tus opciones de privacidad")
           )}
-          
-          {renderMenuItem("help-circle-outline", "Ayuda y soporte", () => 
+
+          {renderMenuItem("help-circle-outline", "Ayuda y soporte", () =>
             Alert.alert("Ayuda", "Contacta con nuestro equipo de soporte")
           )}
-          
-          {renderMenuItem("information-circle-outline", "Acerca de Moodly", () => 
-            Alert.alert("Acerca de", "Versión 1.0.0\nDesarrollado con ♥")
+
+          {renderMenuItem(
+            "information-circle-outline",
+            "Acerca de Moodly",
+            () => Alert.alert("Acerca de", "Versión 1.0.0\nDesarrollado con ♥")
           )}
         </Animated.View>
 
         {/* Botón para cerrar sesión */}
-        <Animated.View 
+        <Animated.View
           style={styles.logoutContainer}
           entering={FadeInUp.delay(400).duration(500)}
         >
-          <TouchableOpacity 
-            style={styles.logoutButton} 
-            onPress={handleLogout}
-          >
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
             <Ionicons name="log-out-outline" size={22} color="#FFFFFF" />
             <Text style={styles.logoutButtonText}>Cerrar sesión</Text>
           </TouchableOpacity>

@@ -1,11 +1,23 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Dimensions } from "react-native";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Dimensions,
+} from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 const { width } = Dimensions.get("window");
 
-const CategoryTabs = ({ categories, activeCategory, setActiveCategory, setSearchQuery }) => {
+const CategoryTabs = ({
+  categories,
+  activeCategory,
+  setActiveCategory,
+  setSearchQuery,
+}) => {
   return (
     <View style={styles.tabBar}>
       <ScrollView
@@ -16,7 +28,10 @@ const CategoryTabs = ({ categories, activeCategory, setActiveCategory, setSearch
         {categories.map((category) => (
           <TouchableOpacity
             key={category.id}
-            style={[styles.tabItem, activeCategory === category.id && styles.activeTabItem]}
+            style={[
+              styles.tabItem,
+              activeCategory === category.id && styles.activeTabItem,
+            ]}
             onPress={() => {
               setActiveCategory(category.id);
               setSearchQuery("");
@@ -25,21 +40,25 @@ const CategoryTabs = ({ categories, activeCategory, setActiveCategory, setSearch
             <View
               style={[
                 styles.tabGradient,
-                activeCategory === category.id && { backgroundColor: `${category.color}20` }
+                activeCategory === category.id && {
+                  backgroundColor: `${category.color}20`,
+                },
               ]}
             >
               <Ionicons
                 name={category.tabIcon}
                 size={20}
-                color={activeCategory === category.id ? category.color : "#A0A0A0"}
+                color={
+                  activeCategory === category.id ? category.color : "#A0A0A0"
+                }
                 style={styles.tabIcon}
               />
               <Text
                 style={[
                   styles.tabText,
-                  activeCategory === category.id && { 
-                    ...styles.activeTabText, 
-                    color: category.color 
+                  activeCategory === category.id && {
+                    ...styles.activeTabText,
+                    color: category.color,
                   },
                 ]}
               >
@@ -47,11 +66,11 @@ const CategoryTabs = ({ categories, activeCategory, setActiveCategory, setSearch
               </Text>
             </View>
             {activeCategory === category.id && (
-              <View 
+              <View
                 style={[
-                  styles.tabIndicator, 
-                  { backgroundColor: category.color }
-                ]} 
+                  styles.tabIndicator,
+                  { backgroundColor: category.color },
+                ]}
               />
             )}
           </TouchableOpacity>
@@ -109,7 +128,7 @@ const styles = StyleSheet.create({
     width: "50%",
     height: 3,
     borderRadius: 1.5,
-  }
+  },
 });
 
 export default CategoryTabs;
