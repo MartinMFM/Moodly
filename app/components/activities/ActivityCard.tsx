@@ -1,49 +1,70 @@
-import React from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import React from "react";
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  Dimensions,
+} from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 
-const { width } = Dimensions.get('window');
+const { width } = Dimensions.get("window");
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
   return (
-    <AnimatedTouchable 
-      style={styles.activityCard} 
+    <AnimatedTouchable
+      style={styles.activityCard}
       onPress={onPress}
       entering={FadeIn.delay(index * 100)}
     >
       <LinearGradient
-        colors={['rgba(255,255,255,0.9)', 'rgba(255,255,255,0.7)']}
+        colors={["rgba(255,255,255,0.9)", "rgba(255,255,255,0.7)"]}
         style={styles.cardGradient}
       >
         <View style={styles.cardImageContainer}>
           {activity.image ? (
-            <Image 
-              source={{ uri: activity.image }} 
-              style={styles.activityImage} 
+            <Image
+              source={{
+                uri: activity.image,
+              }}
+              style={styles.activityImage}
               resizeMode="cover"
+              onError={(e) =>
+                console.log("Error loading image:", e.nativeEvent.error)
+              }
             />
           ) : (
-            <View style={[styles.activityImage, {backgroundColor: '#E1E6EF'}]}>
+            <View
+              style={[styles.activityImage, { backgroundColor: "#E1E6EF" }]}
+            >
               <Ionicons name="image-outline" size={24} color="#A0A0A0" />
             </View>
           )}
         </View>
-        
+
         <View style={styles.activityContent}>
-          <Text style={styles.activityTitle} numberOfLines={1}>{activity.title}</Text>
+          <Text style={styles.activityTitle} numberOfLines={1}>
+            {activity.title}
+          </Text>
           <View style={styles.activityMetaRow}>
             <View style={styles.durationContainer}>
               <Ionicons name="time-outline" size={14} color="#8F9BB3" />
               <Text style={styles.activityDuration}>{activity.duration}</Text>
             </View>
-            
+
             {activity.progress > 0 && (
               <View style={styles.progressContainer}>
                 <View style={styles.progressBar}>
-                  <View style={[styles.progressFill, {width: `${activity.progress}%`}]} />
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${activity.progress}%` },
+                    ]}
+                  />
                 </View>
                 <Text style={styles.progressText}>{activity.progress}%</Text>
               </View>
@@ -55,8 +76,12 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
           onPress={() => toggleFavorite(activity.id)}
           style={styles.favoriteButton}
         >
-          <Animated.View 
-            style={activity.favorite ? styles.favoriteIconActive : styles.favoriteIcon}
+          <Animated.View
+            style={
+              activity.favorite
+                ? styles.favoriteIconActive
+                : styles.favoriteIcon
+            }
           >
             <Ionicons
               name={activity.favorite ? "heart" : "heart-outline"}
