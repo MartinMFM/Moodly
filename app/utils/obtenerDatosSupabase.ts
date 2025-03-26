@@ -8,7 +8,7 @@ export interface Activity {
   description: string;
   image: string;
   progress?: number;
-  audioUrl?: string;
+  audio_url?: string;
 }
 
 export interface Category {
@@ -37,7 +37,8 @@ export const fetchCategoriesWithActivities = async (): Promise<Category[]> => {
           duration,
           favorite,
           description,
-          image
+          image,
+          audio_url
         )
       `
       )

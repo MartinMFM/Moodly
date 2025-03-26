@@ -1,59 +1,139 @@
-import React from 'react';
-import { 
-  View, 
-  Text, 
-  Image, 
-  TouchableOpacity, 
-  StyleSheet, 
-  Dimensions, 
-  StatusBar 
-} from 'react-native';
-import Animated, { 
-  useSharedValue, 
-  useAnimatedStyle, 
-  interpolate, 
-  Extrapolate, 
-  FadeIn, 
-  FadeOut 
-} from 'react-native-reanimated';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState, useEffect } from "react";
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  Dimensions,
+  StatusBar,
+  ActivityIndicator,
+} from "react-native";
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  interpolate,
+  Extrapolate,
+  FadeIn,
+  FadeOut,
+} from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { Audio } from "expo-av";
+import Slider from "@react-native-community/slider";
 
-const { width, height } = Dimensions.get('window');
+const { width, height } = Dimensions.get("window");
 
 const ActivityDetails = ({ activity, onClose, currentCategory }) => {
   const scrollY = useSharedValue(0);
-  const headerStyle = useAnimatedStyle(() => {
-    return {
-      opacity: interpolate(
-        scrollY.value,
-        [0, 100],
-        [1, 0.8],
-        Extrapolate.CLAMP
-      ),
-    };
-  });
+  const [sound, setSound] = useState<Audio.Sound>();
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const imageOpacity = useAnimatedStyle(() => {
-    return {
-      opacity: interpolate(
-        scrollY.value,
-        [0, 100],
-        [1, 0.7],
-        Extrapolate.CLAMP
-      ),
-      transform: [{ scale: interpolate(scrollY.value, [0, 100], [1, 0.95]) }]
+  const headerStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [0, 100], [1, 0.8], Extrapolate.CLAMP),
+  }));
+
+  const imageOpacity = useAnimatedStyle(() => ({
+    opacity: interpolate(scrollY.value, [0, 100], [1, 0.7], Extrapolate.CLAMP),
+    transform: [{ scale: interpolate(scrollY.value, [0, 100], [1, 0.95]) }],
+  }));
+
+  const playSound = async () => {
+    try {
+      setIsLoading(true);
+
+      // Configuración inicial del audio
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        staysActiveInBackground: true,
+        shouldDuckAndroid: true,
+      });
+
+      if (sound) {
+        // Si ya existe un sonido, simplemente lo reanudamos
+        await sound.playAsync();
+        setIsPlaying(true);
+        setIsLoading(false);
+        return;
+      }
+
+      // Si no existe, creamos uno nuevo
+      const { sound: newSound } = await Audio.Sound.createAsync(
+        { uri: activity.audio_url },
+        { shouldPlay: true },
+        (status) => {
+          if (status.isLoaded) {
+            setDuration(status.durationMillis || 0);
+            setPosition(status.positionMillis || 0);
+            setIsLoading(false);
+
+            if (status.didJustFinish) {
+              setIsPlaying(false);
+              setPosition(0);
+            }
+          }
+        }
+      );
+
+      setSound(newSound);
+      setIsPlaying(true);
+    } catch (error) {
+      console.error("Error al reproducir:", error);
+      setIsLoading(false);
+    }
+  };
+
+  const pauseSound = async () => {
+    if (sound) {
+      try {
+        const status = await sound.getStatusAsync();
+        if (status.isLoaded) {
+          await sound.pauseAsync();
+          setIsPlaying(false);
+          // Guardamos la posición actual al pausar
+          setPosition(status.positionMillis || 0);
+        }
+      } catch (error) {
+        console.error("Error al pausar:", error);
+      }
+    }
+  };
+
+  const handleSliderValueChange = async (value) => {
+    if (sound) {
+      await sound.setPositionAsync(value);
+      setPosition(value);
+    }
+  };
+
+  const formatTime = (ms) => {
+    const minutes = Math.floor(ms / 60000);
+    const seconds = ((ms % 60000) / 1000).toFixed(0);
+    return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (sound) {
+        sound.unloadAsync().catch((error) => {
+          console.error("Error al liberar sonido:", error);
+        });
+      }
     };
-  });
+  }, [sound]);
 
   return (
-    <Animated.View 
+    <Animated.View
       style={styles.detailsContainer}
       entering={FadeIn.duration(300)}
       exiting={FadeOut.duration(200)}
     >
       <StatusBar barStyle="light-content" />
-      
+
       <Animated.View style={[styles.detailsHeaderContainer, headerStyle]}>
         <TouchableOpacity style={styles.backButton} onPress={onClose}>
           <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
@@ -73,18 +153,25 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
       >
         <Animated.View style={[styles.detailsImageContainer, imageOpacity]}>
           {activity.image ? (
-            <Image source={{ uri: activity.image }} style={styles.detailsImage} />
+            <Image
+              source={{ uri: activity.image }}
+              style={styles.detailsImage}
+            />
           ) : (
             <LinearGradient
               colors={[currentCategory.color, `${currentCategory.color}80`]}
               style={styles.detailsImagePlaceholder}
             >
-              <Ionicons name={currentCategory.tabIcon} size={70} color="#FFFFFF" />
+              <Ionicons
+                name={currentCategory.tabIcon}
+                size={70}
+                color="#FFFFFF"
+              />
             </LinearGradient>
           )}
 
           <LinearGradient
-            colors={['transparent', 'rgba(0,0,0,0.7)']}
+            colors={["transparent", "rgba(0,0,0,0.7)"]}
             style={styles.detailsGradientOverlay}
           />
 
@@ -97,10 +184,10 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
               </View>
 
               <TouchableOpacity style={styles.favoriteButtonDetails}>
-                <Ionicons 
-                  name={activity.favorite ? "heart" : "heart-outline"} 
-                  size={24} 
-                  color={activity.favorite ? "#FF6B6B" : "#FFFFFF"} 
+                <Ionicons
+                  name={activity.favorite ? "heart" : "heart-outline"}
+                  size={24}
+                  color={activity.favorite ? "#FF6B6B" : "#FFFFFF"}
                 />
               </TouchableOpacity>
             </View>
@@ -112,40 +199,58 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
           <Text style={styles.detailsDescription}>{activity.description}</Text>
 
           <View style={styles.actionButtonsContainer}>
-            {currentCategory.id === "1" || currentCategory.id === "2" ? (
-              <TouchableOpacity style={styles.primaryActionButton}>
-                <LinearGradient 
-                  colors={['#6B8BFF', '#A78BFA']} 
-                  style={styles.gradientButton}
-                  start={{x: 0, y: 0}} 
-                  end={{x: 1, y: 0}}
+            {console.log("currentCategory.id", currentCategory.id)}
+            {console.log("activity.audio_url", activity)}
+            {currentCategory.id === "4" && activity.audio_url ? (
+              <View style={styles.audioPlayerContainer}>
+                <TouchableOpacity
+                  onPress={isPlaying ? pauseSound : playSound}
+                  style={styles.playButton}
+                  disabled={isLoading}
                 >
-                  <Ionicons name="play" size={22} color="#FFFFFF" />
-                  <Text style={styles.actionButtonText}>Iniciar</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            ) : currentCategory.id === "3" ? (
-              <TouchableOpacity style={styles.primaryActionButton}>
-                <LinearGradient 
-                  colors={['#6B8BFF', '#A78BFA']} 
-                  style={styles.gradientButton}
-                  start={{x: 0, y: 0}} 
-                  end={{x: 1, y: 0}}
-                >
-                  <Ionicons name="book-outline" size={22} color="#FFFFFF" />
-                  <Text style={styles.actionButtonText}>Leer artículo</Text>
-                </LinearGradient>
-              </TouchableOpacity>
+                  {isLoading ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Ionicons
+                      name={isPlaying ? "pause" : "play"}
+                      size={28}
+                      color="#FFFFFF"
+                    />
+                  )}
+                </TouchableOpacity>
+
+                <View style={styles.progressContainer}>
+                  <Text style={styles.timeText}>{formatTime(position)}</Text>
+                  <Slider
+                    style={styles.progressBar}
+                    minimumValue={0}
+                    maximumValue={duration}
+                    value={position}
+                    onSlidingComplete={handleSliderValueChange}
+                    minimumTrackTintColor="#FFFFFF"
+                    maximumTrackTintColor="rgba(255,255,255,0.5)"
+                    thumbTintColor="#FFFFFF"
+                    disabled={duration === 0 || isLoading}
+                  />
+                  <Text style={styles.timeText}>{formatTime(duration)}</Text>
+                </View>
+              </View>
             ) : (
               <TouchableOpacity style={styles.primaryActionButton}>
-                <LinearGradient 
-                  colors={['#6B8BFF', '#A78BFA']} 
+                <LinearGradient
+                  colors={["#6B8BFF", "#A78BFA"]}
                   style={styles.gradientButton}
-                  start={{x: 0, y: 0}} 
-                  end={{x: 1, y: 0}}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
                 >
-                  <Ionicons name="play" size={22} color="#FFFFFF" />
-                  <Text style={styles.actionButtonText}>Reproducir</Text>
+                  <Ionicons
+                    name={currentCategory.id === "3" ? "book-outline" : "play"}
+                    size={22}
+                    color="#FFFFFF"
+                  />
+                  <Text style={styles.actionButtonText}>
+                    {currentCategory.id === "3" ? "Leer artículo" : "Iniciar"}
+                  </Text>
                 </LinearGradient>
               </TouchableOpacity>
             )}
@@ -157,31 +262,46 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
 
           <View style={styles.recommendationsContainer}>
             <Text style={styles.recommendationsTitle}>Recomendado para ti</Text>
-            <Animated.ScrollView 
-              horizontal 
+            <Animated.ScrollView
+              horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.recommendationsScroll}
             >
               {currentCategory.activities
-                .filter(item => item.id !== activity.id)
+                .filter((item) => item.id !== activity.id)
                 .slice(0, 3)
                 .map((item, index) => (
-                  <TouchableOpacity 
-                    key={item.id} 
+                  <TouchableOpacity
+                    key={item.id}
                     style={styles.recommendedItem}
                   >
                     {item.image ? (
-                      <Image source={{ uri: item.image }} style={styles.recommendedImage} />
+                      <Image
+                        source={{ uri: item.image }}
+                        style={styles.recommendedImage}
+                      />
                     ) : (
-                      <View style={[styles.recommendedImage, {backgroundColor: '#E1E6EF'}]}>
-                        <Ionicons name="image-outline" size={20} color="#A0A0A0" />
+                      <View
+                        style={[
+                          styles.recommendedImage,
+                          { backgroundColor: "#E1E6EF" },
+                        ]}
+                      >
+                        <Ionicons
+                          name="image-outline"
+                          size={20}
+                          color="#A0A0A0"
+                        />
                       </View>
                     )}
-                    <Text style={styles.recommendedTitle} numberOfLines={2}>{item.title}</Text>
-                    <Text style={styles.recommendedDuration}>{item.duration}</Text>
+                    <Text style={styles.recommendedTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.recommendedDuration}>
+                      {item.duration}
+                    </Text>
                   </TouchableOpacity>
-                ))
-              }
+                ))}
             </Animated.ScrollView>
           </View>
         </View>
@@ -372,6 +492,8 @@ const styles = StyleSheet.create({
     height: width * 0.25,
     borderRadius: 12,
     marginBottom: 8,
+    justifyContent: "center",
+    alignItems: "center",
   },
   recommendedTitle: {
     fontSize: 14,
@@ -382,6 +504,41 @@ const styles = StyleSheet.create({
   recommendedDuration: {
     fontSize: 12,
     color: "#8F9BB3",
+  },
+  audioPlayerContainer: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#6B8BFF",
+    borderRadius: 16,
+    padding: 12,
+    marginRight: 12,
+  },
+  playButton: {
+    marginRight: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  progressContainer: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  progressBar: {
+    flex: 1,
+    height: 4,
+    marginHorizontal: 8,
+  },
+  timeText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    width: 40,
+    textAlign: "center",
+    opacity: 0.8,
   },
 });
 
