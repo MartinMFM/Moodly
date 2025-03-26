@@ -1,43 +1,61 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Image, Text, View } from "react-native";
 import PantallaPrincipal from "./components/PantallaPrincipal";
 import Perfil from "./components/Perfil";
 import Actividades from "./components/Actividades";
+import { View, Text, Animated } from "react-native";
 
-type IconName =
-  | "home"
-  | "add-circle-outline"
-  | "emoji-events"
-  | "person"
-  | "science"
-  | "category"
-  | "loop"
-  | "code"
-  | "functions";
-
-// Definir el Tab Navigator global
 const Tab = createBottomTabNavigator();
+
+const TabBarIcon = ({ iconName, color, focused }) => {
+  const scaleValue = new Animated.Value(focused ? 1.2 : 1);
+
+  Animated.timing(scaleValue, {
+    toValue: focused ? 1.2 : 1,
+    duration: 200,
+    useNativeDriver: true,
+  }).start();
+
+  return (
+    <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
+      <MaterialIcons name={iconName} size={28} color={color} />
+    </Animated.View>
+  );
+};
 
 export default function InicioTabs() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-        tabBarIcon: ({ color, size }) => {
-          let iconName: IconName = "home"; // Valor predeterminado
+        tabBarIcon: ({ color, focused }) => {
+          let iconName = "home";
           if (route.name === "Inicio") iconName = "home";
           else if (route.name === "Actividades")
             iconName = "add-circle-outline";
-          // else if (route.name === "Logros") iconName = "emoji-events";
           else if (route.name === "Perfil") iconName = "person";
-          // else if (route.name === "Aula") iconName = "category"; // Icono para Aula
-          return <MaterialIcons name={iconName} size={size} color={color} />;
+          return (
+            <TabBarIcon iconName={iconName} color={color} focused={focused} />
+          );
         },
-        tabBarActiveTintColor: "black",
-        tabBarInactiveTintColor: "#365ec9",
-        tabBarStyle: { backgroundColor: "#6b8be3", height: 60 },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "bold" },
+
+        tabBarActiveTintColor: "#1F41BB",
+        tabBarInactiveTintColor: "#A1A7B3",
+        tabBarStyle: {
+          backgroundColor: "#ffffff",
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+          height: 70,
+          elevation: 10,
+          shadowColor: "#000",
+          shadowOpacity: 0.1,
+          shadowRadius: 10,
+        },
+        tabBarLabelStyle: {
+          fontSize: 12,
+          fontWeight: "600",
+          paddingBottom: 8,
+        },
       })}
     >
       <Tab.Screen

@@ -12,107 +12,114 @@ import {
   SafeAreaView,
   StatusBar,
   Image,
-  Dimensions
+  Dimensions,
 } from "react-native";
-import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeIn, FadeInUp, SlideInRight } from "react-native-reanimated";
+import { Ionicons } from "@expo/vector-icons";
+import Animated, {
+  FadeIn,
+  FadeInUp,
+  SlideInRight,
+} from "react-native-reanimated";
 
-const { width } = Dimensions.get('window');
-const AnimatedTouchableOpacity = Animated.createAnimatedComponent(TouchableOpacity);
+const { width } = Dimensions.get("window");
+const AnimatedTouchableOpacity =
+  Animated.createAnimatedComponent(TouchableOpacity);
 
 const PantallaPrincipal = () => {
   const [messages, setMessages] = useState([
     {
       text: "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?",
       fromUser: false,
-      timestamp: new Date()
-    }
+      timestamp: new Date(),
+    },
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const flatListRef = useRef(null);
-  
-  // URL del backend - ajusta según tu configuración
-  const BACKEND_URL = 'https://backendchatbot-p5pf.onrender.com/api/chat';
+
+  // URL de la API del chatbot
+  const BACKEND_URL = "https://backendchatbot-p5pf.onrender.com/api/chat";
 
   const suggestions = [
     "Me siento triste últimamente",
     "Tengo problemas para dormir",
     "Me cuesta concentrarme",
-    "Me siento ansioso"
+    "Me siento ansioso",
   ];
 
   // Función para enviar mensajes a la API
   const sendMessage = async (text) => {
     if (!text.trim()) return;
-    
+
     // Ocultar sugerencias después del primer mensaje
     setShowSuggestions(false);
-    
+
     // Agregar mensaje del usuario
     const userMessage = {
       text: text,
       fromUser: true,
-      timestamp: new Date()
+      timestamp: new Date(),
     };
-    
-    setMessages(prevMessages => [...prevMessages, userMessage]);
+
+    setMessages((prevMessages) => [...prevMessages, userMessage]);
     setInput("");
     setIsLoading(true);
-    
+
     try {
       // Preparar el historial de la conversación para el backend
-      const conversationHistory = messages.map(msg => ({
+      const conversationHistory = messages.map((msg) => ({
         role: msg.fromUser ? "user" : "model",
-        parts: [{ text: msg.text }]
+        parts: [{ text: msg.text }],
       }));
-      
+
       // Añadir el mensaje actual del usuario
       conversationHistory.push({
         role: "user",
-        parts: [{ text }]
+        parts: [{ text }],
       });
-      
+
       // Enviar la solicitud al backend
       const response = await fetch(BACKEND_URL, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           message: text,
-          conversationHistory: conversationHistory
+          conversationHistory: conversationHistory,
         }),
       });
-      
+
       if (!response.ok) {
-        throw new Error(`Error al comunicarse con el servidor: ${response.status}`);
+        throw new Error(
+          `Error al comunicarse con el servidor: ${response.status}`
+        );
       }
-      
+
       const data = await response.json();
-      
+
       // Agregar respuesta del bot
       const botMessage = {
         text: data.response || data.message,
         fromUser: false,
         timestamp: new Date(),
-        metadata: data.metadata
+        metadata: data.metadata,
       };
-      
-      setMessages(prevMessages => [...prevMessages, botMessage]);
+
+      setMessages((prevMessages) => [...prevMessages, botMessage]);
     } catch (error) {
-      console.error('Error:', error);
-      
+      console.error("Error:", error);
+
       // Mensaje de error en caso de fallo
       const errorMessage = {
         text: "Lo siento, ocurrió un error al procesar tu mensaje. Por favor, inténtalo de nuevo.",
         fromUser: false,
         timestamp: new Date(),
-        isError: true
+        isError: true,
       };
-      
-      setMessages(prevMessages => [...prevMessages, errorMessage]);
+
+      setMessages((prevMessages) => [...prevMessages, errorMessage]);
     } finally {
       setIsLoading(false);
     }
@@ -129,7 +136,7 @@ const PantallaPrincipal = () => {
 
   // Formatear la hora del mensaje
   const formatTime = (date) => {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
   // Renderizar un mensaje individual
@@ -137,59 +144,72 @@ const PantallaPrincipal = () => {
     const isUser = item.fromUser;
     const isError = item.isError;
     const isFirst = index === 0;
-    
+
     return (
-      <Animated.View 
-        entering={isUser 
-          ? SlideInRight.duration(300).delay(100) 
-          : FadeIn.duration(400).delay(200)
+      <Animated.View
+        entering={
+          isUser
+            ? SlideInRight.duration(300).delay(100)
+            : FadeIn.duration(400).delay(200)
         }
         style={[
           styles.messageContainer,
-          isUser ? styles.userMessageContainer : styles.botMessageContainer
+          isUser ? styles.userMessageContainer : styles.botMessageContainer,
         ]}
       >
         {!isUser && (
           <View style={styles.avatarContainer}>
-            <Image 
-              source={require('../assets/images/bot-avatar.png')} 
+            <Image
+              source={require("../assets/images/bot-avatar.png")}
               style={styles.avatar}
-              defaultSource={require('../assets/images/bot-avatar.png')}
+              defaultSource={require("../assets/images/bot-avatar.png")}
             />
           </View>
         )}
-        
-        <View style={[
-          styles.messageBubble, 
-          isUser ? styles.userBubble : isError ? styles.errorBubble : styles.botBubble,
-          isFirst && !isUser && styles.welcomeBubble
-        ]}>
+
+        <View
+          style={[
+            styles.messageBubble,
+            isUser
+              ? styles.userBubble
+              : isError
+              ? styles.errorBubble
+              : styles.botBubble,
+            isFirst && !isUser && styles.welcomeBubble,
+          ]}
+        >
           {isFirst && !isUser && (
             <Text style={styles.welcomeTitle}>Moodly - Asistente</Text>
           )}
-          
-          <Text style={[
-            styles.messageText,
-            isUser || isError ? styles.lightText : styles.darkText
-          ]}>
+
+          <Text
+            style={[
+              styles.messageText,
+              isUser || isError ? styles.lightText : styles.darkText,
+            ]}
+          >
             {item.text}
           </Text>
-          
+
           {!isUser && item.metadata && item.metadata.emocion && (
-            <View style={[
-              styles.badgeContainer, 
-              getEmotionColor(item.metadata.emocion)
-            ]}>
+            <View
+              style={[
+                styles.badgeContainer,
+                getEmotionColor(item.metadata.emocion),
+              ]}
+            >
               <Text style={styles.badgeText}>
                 {getEmotionIcon(item.metadata.emocion)} {item.metadata.emocion}
               </Text>
             </View>
           )}
-          
-          <Text style={[
-            styles.timeText,
-            isUser || isError ? styles.lightText : styles.darkText
-          ]}>
+
+          <Text
+            style={[
+              styles.timeText,
+              isUser || isError ? styles.lightText : styles.darkText,
+            ]}
+          >
             {formatTime(item.timestamp)}
           </Text>
         </View>
@@ -200,44 +220,44 @@ const PantallaPrincipal = () => {
   // Obtener color de fondo para la etiqueta de emoción
   const getEmotionColor = (emotion) => {
     const emotionColors = {
-      "Alegría": { backgroundColor: "#4CAF50" },
-      "Tristeza": { backgroundColor: "#5C6BC0" },
-      "Enojo": { backgroundColor: "#F44336" },
-      "Miedo": { backgroundColor: "#FF9800" },
-      "Sorpresa": { backgroundColor: "#9C27B0" },
-      "Neutral": { backgroundColor: "#78909C" },
-      "Ansiedad": { backgroundColor: "#FF7043" }
+      Alegría: { backgroundColor: "#4CAF50" },
+      Tristeza: { backgroundColor: "#5C6BC0" },
+      Enojo: { backgroundColor: "#F44336" },
+      Miedo: { backgroundColor: "#FF9800" },
+      Sorpresa: { backgroundColor: "#9C27B0" },
+      Neutral: { backgroundColor: "#78909C" },
+      Ansiedad: { backgroundColor: "#FF7043" },
     };
-    
+
     return emotionColors[emotion] || { backgroundColor: "#6c757d" };
   };
 
   // Obtener icono para la emoción
   const getEmotionIcon = (emotion) => {
     const emotionIcons = {
-      "Alegría": "😊",
-      "Tristeza": "😔",
-      "Enojo": "😠",
-      "Miedo": "😨",
-      "Sorpresa": "😮",
-      "Neutral": "😐",
-      "Ansiedad": "😰"
+      Alegría: "😊",
+      Tristeza: "😔",
+      Enojo: "😠",
+      Miedo: "😨",
+      Sorpresa: "😮",
+      Neutral: "😐",
+      Ansiedad: "😰",
     };
-    
+
     return emotionIcons[emotion] || "🧠";
   };
 
   // Renderizar indicador de actividad cuando está cargando
   const renderFooter = () => {
     if (!isLoading) return null;
-    
+
     return (
       <View style={styles.loadingContainer}>
         <View style={styles.avatarContainer}>
-          <Image 
-            source={require('../assets/images/bot-avatar.png')} 
+          <Image
+            source={require("../assets/images/bot-avatar.png")}
             style={styles.avatar}
-            defaultSource={require('../assets/images/bot-avatar.png')}
+            defaultSource={require("../assets/images/bot-avatar.png")}
           />
         </View>
         <View style={styles.loadingBubble}>
@@ -254,9 +274,9 @@ const PantallaPrincipal = () => {
   // Renderizar sugerencias rápidas
   const renderSuggestions = () => {
     if (!showSuggestions || messages.length > 1) return null;
-    
+
     return (
-      <Animated.View 
+      <Animated.View
         style={styles.suggestionsContainer}
         entering={FadeInUp.duration(500).delay(500)}
       >
@@ -280,38 +300,39 @@ const PantallaPrincipal = () => {
   return (
     <SafeAreaView style={styles.safeContainer}>
       <StatusBar barStyle="light-content" backgroundColor="#6B8BFF" />
-      
+
       <View style={styles.container}>
         {/* Header */}
-        <Animated.View 
-          style={styles.header}
-          entering={FadeIn.duration(400)}
-        >
+        <Animated.View style={styles.header} entering={FadeIn.duration(400)}>
           <View style={styles.headerLeftContent}>
             <View style={styles.headerIconContainer}>
               <Ionicons name="brain" size={24} color="white" />
             </View>
             <View>
               <Text style={styles.headerText}>Asistente Psicológico</Text>
-              <Text style={styles.headerSubtext}>Siempre a tu lado para ayudarte</Text>
+              <Text style={styles.headerSubtext}>
+                Siempre a tu lado para ayudarte
+              </Text>
             </View>
           </View>
-          
-          <TouchableOpacity 
+
+          <TouchableOpacity
             style={styles.newChatButton}
             onPress={() => {
-              setMessages([{
-                text: "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?",
-                fromUser: false,
-                timestamp: new Date()
-              }]);
+              setMessages([
+                {
+                  text: "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?",
+                  fromUser: false,
+                  timestamp: new Date(),
+                },
+              ]);
               setShowSuggestions(true);
             }}
           >
             <Ionicons name="refresh-outline" size={18} color="white" />
           </TouchableOpacity>
         </Animated.View>
-        
+
         {/* Messages */}
         <FlatList
           ref={flatListRef}
@@ -321,19 +342,21 @@ const PantallaPrincipal = () => {
           style={styles.messagesList}
           contentContainerStyle={styles.messagesContent}
           ListFooterComponent={renderFooter}
-          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
+          onContentSizeChange={() =>
+            flatListRef.current?.scrollToEnd({ animated: true })
+          }
           onLayout={() => flatListRef.current?.scrollToEnd({ animated: true })}
         />
-        
+
         {/* Sugerencias */}
         {renderSuggestions()}
-        
+
         {/* Message Input */}
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 60}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 60}
         >
-          <Animated.View 
+          <Animated.View
             style={styles.inputContainer}
             entering={FadeInUp.duration(500)}
           >
@@ -349,7 +372,7 @@ const PantallaPrincipal = () => {
             <TouchableOpacity
               style={[
                 styles.sendButton,
-                (!input.trim() || isLoading) && styles.disabledButton
+                (!input.trim() || isLoading) && styles.disabledButton,
               ]}
               onPress={() => input.trim() && sendMessage(input)}
               disabled={!input.trim() || isLoading}
@@ -370,16 +393,16 @@ const PantallaPrincipal = () => {
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
-    backgroundColor: '#f0f4ff',
+    backgroundColor: "#f0f4ff",
   },
   container: {
     flex: 1,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#6B8BFF',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#6B8BFF",
     padding: 16,
     elevation: 4,
     shadowOffset: { width: 0, height: 2 },
@@ -389,34 +412,34 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 20,
   },
   headerLeftContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
   },
   headerIconContainer: {
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
     marginRight: 12,
   },
   headerText: {
-    color: 'white',
+    color: "white",
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: "bold",
   },
   headerSubtext: {
-    color: 'rgba(255,255,255,0.8)',
+    color: "rgba(255,255,255,0.8)",
     fontSize: 12,
   },
   newChatButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   messagesList: {
     flex: 1,
@@ -427,24 +450,24 @@ const styles = StyleSheet.create({
   },
   messageContainer: {
     marginBottom: 16,
-    flexDirection: 'row',
-    width: '100%',
+    flexDirection: "row",
+    width: "100%",
   },
   userMessageContainer: {
-    justifyContent: 'flex-end',
+    justifyContent: "flex-end",
   },
   botMessageContainer: {
-    justifyContent: 'flex-start',
+    justifyContent: "flex-start",
   },
   avatarContainer: {
     width: 36,
     height: 36,
     borderRadius: 18,
     marginRight: 8,
-    backgroundColor: '#F0F4FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'flex-end',
+    backgroundColor: "#F0F4FF",
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "flex-end",
     marginBottom: 4,
   },
   avatar: {
@@ -455,35 +478,35 @@ const styles = StyleSheet.create({
   messageBubble: {
     padding: 14,
     borderRadius: 18,
-    maxWidth: '75%',
-    shadowColor: '#000',
+    maxWidth: "75%",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 1,
   },
   welcomeBubble: {
-    backgroundColor: '#F0F4FF',
+    backgroundColor: "#F0F4FF",
     borderWidth: 1,
-    borderColor: '#E3E5E5',
-    maxWidth: '85%',
+    borderColor: "#E3E5E5",
+    maxWidth: "85%",
   },
   welcomeTitle: {
     fontSize: 14,
-    fontWeight: 'bold',
-    color: '#6B8BFF',
+    fontWeight: "bold",
+    color: "#6B8BFF",
     marginBottom: 6,
   },
   userBubble: {
-    backgroundColor: '#6B8BFF',
+    backgroundColor: "#6B8BFF",
     borderBottomRightRadius: 4,
   },
   botBubble: {
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
     borderBottomLeftRadius: 4,
   },
   errorBubble: {
-    backgroundColor: '#FF5C8A',
+    backgroundColor: "#FF5C8A",
     borderBottomLeftRadius: 4,
   },
   messageText: {
@@ -491,40 +514,40 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   lightText: {
-    color: 'white',
+    color: "white",
   },
   darkText: {
-    color: '#2E3A59',
+    color: "#2E3A59",
   },
   timeText: {
     fontSize: 11,
     marginTop: 6,
     opacity: 0.7,
-    alignSelf: 'flex-end',
+    alignSelf: "flex-end",
   },
   loadingContainer: {
     marginVertical: 8,
-    alignItems: 'flex-start',
-    flexDirection: 'row',
+    alignItems: "flex-start",
+    flexDirection: "row",
   },
   loadingBubble: {
     padding: 14,
     borderRadius: 18,
-    backgroundColor: '#f5f7fa',
+    backgroundColor: "#f5f7fa",
     borderBottomLeftRadius: 4,
   },
   typingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     height: 24,
     width: 52,
-    justifyContent: 'center',
+    justifyContent: "center",
   },
   typingDot: {
     height: 8,
     width: 8,
     borderRadius: 4,
-    backgroundColor: '#999',
+    backgroundColor: "#999",
     marginHorizontal: 3,
     opacity: 0.8,
     // Nota: Animación implementada con @react-native-reanimated
@@ -534,44 +557,44 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     marginTop: 8,
-    alignSelf: 'flex-start',
+    alignSelf: "flex-start",
   },
   badgeText: {
-    color: 'white',
+    color: "white",
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   inputContainer: {
-    flexDirection: 'row',
+    flexDirection: "row",
     padding: 12,
-    backgroundColor: 'white',
+    backgroundColor: "white",
     borderTopWidth: 1,
-    borderTopColor: '#e5e5e5',
-    alignItems: 'center',
+    borderTopColor: "#e5e5e5",
+    alignItems: "center",
   },
   input: {
     flex: 1,
-    backgroundColor: '#f7f9fc',
+    backgroundColor: "#f7f9fc",
     borderRadius: 24,
     paddingHorizontal: 16,
     paddingVertical: 10,
     paddingRight: 40,
     maxHeight: 100,
-    color: '#2E3A59',
+    color: "#2E3A59",
     fontSize: 15,
     borderWidth: 1,
-    borderColor: '#e3e5e5',
+    borderColor: "#e3e5e5",
   },
   sendButton: {
-    backgroundColor: '#6B8BFF',
+    backgroundColor: "#6B8BFF",
     width: 42,
     height: 42,
     borderRadius: 21,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'absolute',
+    justifyContent: "center",
+    alignItems: "center",
+    position: "absolute",
     right: 18,
-    shadowColor: '#6B8BFF',
+    shadowColor: "#6B8BFF",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
     shadowRadius: 4,
@@ -582,34 +605,34 @@ const styles = StyleSheet.create({
   },
   suggestionsContainer: {
     padding: 12,
-    backgroundColor: 'rgba(255,255,255,0.95)',
+    backgroundColor: "rgba(255,255,255,0.95)",
     borderTopWidth: 1,
-    borderTopColor: '#e5e5e5',
+    borderTopColor: "#e5e5e5",
   },
   suggestionsTitle: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#2E3A59',
+    fontWeight: "600",
+    color: "#2E3A59",
     marginBottom: 8,
   },
   suggestionsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     marginHorizontal: -4,
   },
   suggestionChip: {
-    backgroundColor: '#F0F4FF',
+    backgroundColor: "#F0F4FF",
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 8,
     margin: 4,
     borderWidth: 1,
-    borderColor: '#E3E5E5',
+    borderColor: "#E3E5E5",
   },
   suggestionText: {
-    color: '#6B8BFF',
+    color: "#6B8BFF",
     fontSize: 13,
-  }
+  },
 });
 
 export default PantallaPrincipal;

@@ -52,7 +52,6 @@ const Actividades = () => {
   } = useActivities();
 
   const handleActivityPress = (activity: Activity) => {
-    console.log("Activity pressed:", activity);
     setSelectedActivity(activity);
   };
 

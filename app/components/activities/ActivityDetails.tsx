@@ -199,8 +199,6 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
           <Text style={styles.detailsDescription}>{activity.description}</Text>
 
           <View style={styles.actionButtonsContainer}>
-            {console.log("currentCategory.id", currentCategory.id)}
-            {console.log("activity.audio_url", activity)}
             {currentCategory.id === "4" && activity.audio_url ? (
               <View style={styles.audioPlayerContainer}>
                 <TouchableOpacity
