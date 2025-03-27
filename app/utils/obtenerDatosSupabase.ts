@@ -1,4 +1,3 @@
-// utils/obtenerDatosSupabase.ts
 import { supabase } from "./supabase";
 
 export interface Activity {
@@ -10,6 +9,7 @@ export interface Activity {
   image: string;
   progress?: number;
   audio_url?: string;
+  category_id?: string;
 }
 
 export interface Category {
@@ -19,6 +19,17 @@ export interface Category {
   tab_icon: string;
   color: string;
   activities?: Activity[];
+}
+
+export interface ActivityHistory {
+  id: number;
+  user_id: string;
+  activity_id: string;
+  progress: number;
+  last_updated: string;
+  activity_title?: string;
+  activity_duration?: string;
+  category_name?: string;
 }
 
 export const fetchCategoriesWithActivities = async (): Promise<Category[]> => {
@@ -39,7 +50,8 @@ export const fetchCategoriesWithActivities = async (): Promise<Category[]> => {
           favorite,
           description,
           image,
-          audio_url
+          audio_url,
+          category_id
         )
       `
       )
@@ -73,6 +85,46 @@ export const fetchUserProgress = async (
   } catch (error) {
     console.error("Error fetching user progress:", error);
     return {};
+  }
+};
+
+export const fetchUserActivityHistory = async (
+  userId: string
+): Promise<ActivityHistory[]> => {
+  try {
+    const { data, error } = await supabase
+      .from("user_activity_progress")
+      .select(
+        `
+        id,
+        user_id,
+        activity_id,
+        progress,
+        last_updated,
+        activities:activity_id(title, duration, category_id),
+        categories:activities!inner(category_id:categories(title))
+      `
+      )
+      .eq("user_id", userId)
+      .order("last_updated", { ascending: false });
+
+    if (error) throw error;
+
+    return (
+      data?.map((item) => ({
+        id: item.id,
+        user_id: item.user_id,
+        activity_id: item.activity_id,
+        progress: item.progress,
+        last_updated: item.last_updated,
+        activity_title: item.activities?.title,
+        activity_duration: item.activities?.duration,
+        category_name: item.categories?.title,
+      })) || []
+    );
+  } catch (error) {
+    console.error("Error fetching activity history:", error);
+    return [];
   }
 };
 

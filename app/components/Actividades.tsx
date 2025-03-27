@@ -46,7 +46,8 @@ const Actividades = () => {
     dailyProgress,
     isLoading,
     error,
-    toggleFavorite,
+    toggleFavoriteActivity,
+    activityHistory,
     updateProgress,
     refresh,
   } = useActivities();
@@ -186,6 +187,7 @@ const Actividades = () => {
           <ProgressTracker
             completedActivities={dailyProgress.completed}
             totalActivities={dailyProgress.goal}
+            activityHistory={activityHistory}
           />
 
           {/* Estado de ánimo */}
@@ -208,7 +210,7 @@ const Actividades = () => {
                 <ActivityCard
                   key={activity.id}
                   activity={activity}
-                  toggleFavorite={toggleFavorite}
+                  toggleFavorite={toggleFavoriteActivity}
                   onPress={() => handleActivityPress(activity)}
                   index={index}
                 />
