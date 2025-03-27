@@ -9,6 +9,7 @@ import {
   SafeAreaView,
   StatusBar,
   Dimensions,
+  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, {
@@ -50,6 +51,7 @@ const Actividades = () => {
     activityHistory,
     updateProgress,
     refresh,
+    user,
   } = useActivities();
 
   const handleActivityPress = (activity: Activity) => {
@@ -60,10 +62,24 @@ const Actividades = () => {
     const currentCategory = categories.find((cat) => cat.id === activeCategory);
     if (!currentCategory?.activities) return [];
 
-    if (!searchQuery) return currentCategory.activities;
-    return currentCategory.activities.filter((activity) =>
-      activity.title.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    let activities = [...currentCategory.activities];
+
+    // Si hay query de búsqueda, filtramos primero
+    if (searchQuery) {
+      activities = activities.filter((activity) =>
+        activity.title.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+
+    // Ordenamos: favoritos primero, luego por título
+    return activities.sort((a, b) => {
+      // Si ambos son favoritos o no, ordenamos alfabéticamente
+      if (a.favorite === b.favorite) {
+        return a.title.localeCompare(b.title);
+      }
+      // Favoritos primero
+      return a.favorite ? -1 : 1;
+    });
   };
 
   const searchAnimatedStyle = useAnimatedStyle(() => ({
@@ -209,7 +225,17 @@ const Actividades = () => {
                 <ActivityCard
                   key={activity.id}
                   activity={activity}
-                  toggleFavorite={toggleFavoriteActivity}
+                  toggleFavorite={() => {
+                    if (!user) {
+                      Alert.alert(
+                        "Inicia sesión",
+                        "Debes iniciar sesión para guardar favoritos",
+                        [{ text: "OK" }]
+                      );
+                      return;
+                    }
+                    toggleFavoriteActivity(activity.id, activity.favorite);
+                  }}
                   onPress={() => handleActivityPress(activity)}
                   index={index}
                 />

@@ -1,4 +1,3 @@
-// activities/ActivityCard.tsx
 import React from "react";
 import {
   View,
@@ -7,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Dimensions,
+  Alert,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,6 +16,12 @@ const { width } = Dimensions.get("window");
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
+  const handleFavoritePress = () => {
+    if (typeof toggleFavorite === "function") {
+      toggleFavorite();
+    }
+  };
+
   return (
     <AnimatedTouchable
       style={styles.activityCard}
@@ -44,7 +50,6 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
             </View>
           )}
 
-          {/* Badge de completado */}
           {activity.progress >= 100 && (
             <View style={styles.completedBadge}>
               <Ionicons name="checkmark" size={16} color="#FFFFFF" />
@@ -62,7 +67,6 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
               <Text style={styles.activityDuration}>{activity.duration}</Text>
             </View>
 
-            {/* Barra de progreso mejorada */}
             <View style={styles.progressContainer}>
               <View style={styles.progressBar}>
                 <LinearGradient
@@ -92,10 +96,10 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
         </View>
 
         <TouchableOpacity
-          onPress={() => toggleFavorite(activity.id)}
+          onPress={handleFavoritePress}
           style={styles.favoriteButton}
         >
-          <Animated.View
+          <View
             style={
               activity.favorite
                 ? styles.favoriteIconActive
@@ -107,7 +111,7 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
               size={20}
               color={activity.favorite ? "#FFFFFF" : "#A0A0A0"}
             />
-          </Animated.View>
+          </View>
         </TouchableOpacity>
       </LinearGradient>
     </AnimatedTouchable>

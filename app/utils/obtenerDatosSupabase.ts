@@ -4,12 +4,12 @@ export interface Activity {
   id: string;
   title: string;
   duration: string;
-  favorite: boolean;
   description: string;
   image: string;
   progress?: number;
   audio_url?: string;
   category_id?: string;
+  favorite?: boolean; // Ahora es opcional y se calcula dinámicamente
 }
 
 export interface Category {
@@ -32,7 +32,9 @@ export interface ActivityHistory {
   category_name?: string;
 }
 
-export const fetchCategoriesWithActivities = async (): Promise<Category[]> => {
+export const fetchCategoriesWithActivities = async (
+  userId?: string
+): Promise<Category[]> => {
   try {
     const { data, error } = await supabase
       .from("categories")
@@ -47,7 +49,6 @@ export const fetchCategoriesWithActivities = async (): Promise<Category[]> => {
           id,
           title,
           duration,
-          favorite,
           description,
           image,
           audio_url,
@@ -58,7 +59,30 @@ export const fetchCategoriesWithActivities = async (): Promise<Category[]> => {
       .order("id");
 
     if (error) throw error;
-    return data || [];
+
+    if (!userId) return data || [];
+
+    // Obtener favoritos del usuario
+    const { data: favorites, error: favError } = await supabase
+      .from("user_favorites")
+      .select("activity_id")
+      .eq("user_id", userId);
+
+    if (favError) throw favError;
+
+    const favoriteIds = new Set(favorites?.map((fav) => fav.activity_id) || []);
+
+    // Añadir estado de favorito a cada actividad
+    return (
+      data?.map((category) => ({
+        ...category,
+        activities:
+          category.activities?.map((activity) => ({
+            ...activity,
+            favorite: favoriteIds.has(activity.id),
+          })) || [],
+      })) || []
+    );
   } catch (error) {
     console.error("Error fetching categories:", error);
     return [];
@@ -69,10 +93,14 @@ export const fetchUserProgress = async (
   userId: string
 ): Promise<Record<string, number>> => {
   try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
     const { data, error } = await supabase
       .from("user_activity_progress")
-      .select("activity_id, progress")
-      .eq("user_id", userId);
+      .select("activity_id, progress, last_updated")
+      .eq("user_id", userId)
+      .gte("last_updated", today.toISOString());
 
     if (error) throw error;
 
@@ -116,7 +144,6 @@ export const fetchUserActivityHistory = async (
 
     if (error) throw error;
 
-    // Transform the data to a more usable format
     const transformedData =
       data?.map((item) => ({
         ...item,
@@ -133,16 +160,24 @@ export const fetchUserActivityHistory = async (
 };
 
 export const toggleFavoriteActivity = async (
+  userId: string,
   activityId: string,
-  isFavorite: boolean
-) => {
+  isCurrentlyFavorite: boolean
+): Promise<boolean> => {
   try {
-    const { error } = await supabase
-      .from("activities")
-      .update({ favorite: !isFavorite })
-      .eq("id", activityId);
-
-    if (error) throw error;
+    if (isCurrentlyFavorite) {
+      const { error } = await supabase
+        .from("user_favorites")
+        .delete()
+        .eq("user_id", userId)
+        .eq("activity_id", activityId);
+      if (error) throw error;
+    } else {
+      const { error } = await supabase
+        .from("user_favorites")
+        .insert({ user_id: userId, activity_id: activityId });
+      if (error) throw error;
+    }
     return true;
   } catch (error) {
     console.error("Error toggling favorite:", error);

@@ -12,6 +12,7 @@ import {
 import { supabase } from "@/app/utils/supabase";
 
 export const useActivities = () => {
+  const [user, setUser] = useState<any>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [userProgress, setUserProgress] = useState<Record<string, number>>({});
   const [activityHistory, setActivityHistory] = useState<ActivityHistory[]>([]);
@@ -23,31 +24,49 @@ export const useActivities = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Función para verificar y reiniciar el progreso diario
+  const checkAndResetDailyProgress = () => {
+    const today = new Date().toDateString();
+    if (dailyProgress.lastUpdated !== today) {
+      setDailyProgress({
+        completed: 0,
+        goal: 3, // Puedes ajustar este valor según necesidades
+        lastUpdated: today,
+      });
+
+      // También reiniciamos el progreso local para las actividades
+      setUserProgress({});
+      setCategories((prev) =>
+        prev.map((category) => ({
+          ...category,
+          activities:
+            category.activities?.map((activity) => ({
+              ...activity,
+              progress: 0,
+            })) || [],
+        }))
+      );
+    }
+  };
+
   const loadData = async () => {
     try {
       setIsLoading(true);
       setError(null);
+      checkAndResetDailyProgress(); // Verificamos al cargar los datos
 
-      const [
-        categoriesData,
-        {
-          data: { user },
-        },
-      ] = await Promise.all([
-        fetchCategoriesWithActivities(),
-        supabase.auth.getUser(),
+      const {
+        data: { user: authUser },
+      } = await supabase.auth.getUser();
+      setUser(authUser);
+
+      const [categoriesData, progressData, historyData] = await Promise.all([
+        fetchCategoriesWithActivities(authUser?.id),
+        authUser ? fetchUserProgress(authUser.id) : Promise.resolve({}),
+        authUser ? fetchUserActivityHistory(authUser.id) : Promise.resolve([]),
       ]);
-      console.log("categoriesData", categoriesData);
 
-      let progressData: Record<string, number> = {};
-      let historyData: ActivityHistory[] = [];
-
-      if (user) {
-        [progressData, historyData] = await Promise.all([
-          fetchUserProgress(user.id),
-          fetchUserActivityHistory(user.id),
-        ]);
-
+      if (authUser) {
         const today = new Date().toDateString();
         const completedToday = historyData.filter((item) => {
           const itemDate = new Date(item.last_updated).toDateString();
@@ -82,75 +101,125 @@ export const useActivities = () => {
     }
   };
 
+  const handleToggleFavorite = async (
+    activityId: string,
+    isFavorite: boolean
+  ) => {
+    if (!user) return false;
+
+    try {
+      // Optimistic update
+      setCategories((prev) =>
+        prev.map((category) => ({
+          ...category,
+          activities:
+            category.activities?.map((activity) =>
+              activity.id === activityId
+                ? { ...activity, favorite: !isFavorite }
+                : activity
+            ) || [],
+        }))
+      );
+
+      const success = await toggleFavoriteActivity(
+        user.id,
+        activityId,
+        isFavorite
+      );
+
+      if (!success) {
+        // Revert if API call fails
+        setCategories((prev) =>
+          prev.map((category) => ({
+            ...category,
+            activities:
+              category.activities?.map((activity) =>
+                activity.id === activityId
+                  ? { ...activity, favorite: isFavorite }
+                  : activity
+              ) || [],
+          }))
+        );
+      }
+
+      return success;
+    } catch (error) {
+      console.error("Error in handleToggleFavorite:", error);
+      return false;
+    }
+  };
+
   const updateProgress = async (activityId: string, progress: number) => {
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
       if (!user) return false;
 
       const clampedProgress = Math.min(100, Math.max(0, progress));
       const wasCompleted = userProgress[activityId] >= 100;
       const nowCompleted = clampedProgress >= 100;
+      const today = new Date().toDateString();
 
-      const success = await updateUserActivityProgress(
-        user.id,
-        activityId,
-        clampedProgress
-      );
-
-      if (success) {
-        setUserProgress((prev) => ({ ...prev, [activityId]: clampedProgress }));
-        setCategories((prev) =>
-          prev.map((category) => ({
-            ...category,
-            activities:
-              category.activities?.map((a) =>
-                a.id === activityId ? { ...a, progress: clampedProgress } : a
-              ) || [],
-          }))
+      // Solo actualizamos si es el mismo día o si estamos completando una actividad
+      if (dailyProgress.lastUpdated === today || nowCompleted) {
+        const success = await updateUserActivityProgress(
+          user.id,
+          activityId,
+          clampedProgress
         );
 
-        if (!wasCompleted && nowCompleted) {
-          const today = new Date().toDateString();
-          setDailyProgress((prev) => ({
+        if (success) {
+          setUserProgress((prev) => ({
             ...prev,
-            completed: prev.completed + 1,
-            lastUpdated: today,
+            [activityId]: clampedProgress,
           }));
+          setCategories((prev) =>
+            prev.map((category) => ({
+              ...category,
+              activities:
+                category.activities?.map((a) =>
+                  a.id === activityId ? { ...a, progress: clampedProgress } : a
+                ) || [],
+            }))
+          );
 
-          // Actualizar el historial
-          const newHistoryItem = {
-            id: Date.now(), // Temporal hasta que se actualice con la respuesta real
-            user_id: user.id,
-            activity_id: activityId,
-            progress: clampedProgress,
-            last_updated: new Date().toISOString(),
-            activity_title: categories
-              .flatMap((c) => c.activities || [])
-              .find((a) => a.id === activityId)?.title,
-            activity_duration: categories
-              .flatMap((c) => c.activities || [])
-              .find((a) => a.id === activityId)?.duration,
-            category_name: categories.find((c) =>
-              c.activities?.some((a) => a.id === activityId)
-            )?.title,
-          };
+          if (!wasCompleted && nowCompleted) {
+            setDailyProgress((prev) => ({
+              ...prev,
+              completed: prev.completed + 1,
+              lastUpdated: today,
+            }));
 
-          setActivityHistory((prev) => [newHistoryItem, ...prev]);
-        } else if (wasCompleted && !nowCompleted) {
-          setDailyProgress((prev) => ({
-            ...prev,
-            completed: Math.max(0, prev.completed - 1),
-            lastUpdated: new Date().toDateString(),
-          }));
+            const newHistoryItem = {
+              id: Date.now(),
+              user_id: user.id,
+              activity_id: activityId,
+              progress: clampedProgress,
+              last_updated: new Date().toISOString(),
+              activity_title: categories
+                .flatMap((c) => c.activities || [])
+                .find((a) => a.id === activityId)?.title,
+              activity_duration: categories
+                .flatMap((c) => c.activities || [])
+                .find((a) => a.id === activityId)?.duration,
+              category_name: categories.find((c) =>
+                c.activities?.some((a) => a.id === activityId)
+              )?.title,
+            };
+
+            setActivityHistory((prev) => [newHistoryItem, ...prev]);
+          } else if (wasCompleted && !nowCompleted) {
+            setDailyProgress((prev) => ({
+              ...prev,
+              completed: Math.max(0, prev.completed - 1),
+              lastUpdated: today,
+            }));
+          }
+
+          const updatedHistory = await fetchUserActivityHistory(user.id);
+          setActivityHistory(updatedHistory);
         }
-
-        // Recargar el historial para obtener los datos actualizados
-        const updatedHistory = await fetchUserActivityHistory(user.id);
-        setActivityHistory(updatedHistory);
+        return success;
       }
-      return success;
+      return false;
     } catch (err) {
       console.error("Error in updateProgress:", err);
       return false;
@@ -160,11 +229,7 @@ export const useActivities = () => {
   useEffect(() => {
     const today = new Date().toDateString();
     if (dailyProgress.lastUpdated !== today) {
-      setDailyProgress((prev) => ({
-        ...prev,
-        completed: 0,
-        lastUpdated: today,
-      }));
+      checkAndResetDailyProgress();
     }
   }, [dailyProgress.lastUpdated]);
 
@@ -179,8 +244,9 @@ export const useActivities = () => {
     activityHistory,
     isLoading,
     error,
-    toggleFavoriteActivity,
+    toggleFavoriteActivity: handleToggleFavorite,
     updateProgress,
     refresh: loadData,
+    user,
   };
 };
