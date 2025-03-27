@@ -37,6 +37,7 @@ export const useActivities = () => {
         fetchCategoriesWithActivities(),
         supabase.auth.getUser(),
       ]);
+      console.log("categoriesData", categoriesData);
 
       let progressData: Record<string, number> = {};
       let historyData: ActivityHistory[] = [];

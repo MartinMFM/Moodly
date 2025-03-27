@@ -183,7 +183,6 @@ const Actividades = () => {
           )}
 
           {/* Progreso diario */}
-          {console.log("dailyProgress", dailyProgress)}
           <ProgressTracker
             completedActivities={dailyProgress.completed}
             totalActivities={dailyProgress.goal}

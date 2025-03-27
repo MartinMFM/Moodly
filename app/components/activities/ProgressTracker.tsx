@@ -22,12 +22,22 @@ const ProgressTracker: React.FC<ProgressTrackerProps> = ({
   totalActivities = 3,
   activityHistory = [],
 }) => {
-  console.log(activityHistory);
   const [showHistory, setShowHistory] = useState(false);
   const progress = Math.min(
     100,
     Math.round((completedActivities / totalActivities) * 100)
   );
+
+  const getCategoryColor = (category: string, isView = false) => {
+    const baseColors: { [key: string]: string } = {
+      Meditaciones: "#A78BFA",
+      Ejercicios: "#6B8BFF",
+      Lecturas: "#4CAF50",
+      Sonidos: "#FF9800",
+    };
+    const color = baseColors[category] || "#E1E6EF";
+    return isView ? `${color}20` : color;
+  };
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -63,7 +73,21 @@ const ProgressTracker: React.FC<ProgressTrackerProps> = ({
           {item.activity_title || "Actividad"}
         </Text>
         {item.category_name && (
-          <Text style={styles.historyItemCategory}>{item.category_name}</Text>
+          <View
+            style={[
+              styles.categoryBadge,
+              { backgroundColor: getCategoryColor(item.category_name, true) },
+            ]}
+          >
+            <Text
+              style={[
+                styles.categoryBadgeText,
+                { color: getCategoryColor(item.category_name) },
+              ]}
+            >
+              {item.category_name}
+            </Text>
+          </View>
         )}
       </View>
       <View style={styles.historyItemMeta}>
@@ -342,6 +366,19 @@ const styles = StyleSheet.create({
   },
   progressCompleted: {
     color: "#4CAF50",
+  },
+  categoryBadge: {
+    backgroundColor: "#E1E6EF",
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    alignSelf: "flex-start",
+  },
+  categoryBadgeText: {
+    fontSize: 12,
+    color: "#6B8BFF",
+    fontWeight: "500",
   },
 });
 

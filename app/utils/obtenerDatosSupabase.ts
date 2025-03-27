@@ -101,8 +101,14 @@ export const fetchUserActivityHistory = async (
         activity_id,
         progress,
         last_updated,
-        activities:activity_id(title, duration, category_id),
-        categories:activities!inner(category_id:categories(title))
+        activities:activity_id(
+          title, 
+          duration, 
+          category_id,
+          categories:category_id(
+            title
+          )
+        )
       `
       )
       .eq("user_id", userId)
@@ -110,20 +116,18 @@ export const fetchUserActivityHistory = async (
 
     if (error) throw error;
 
-    return (
+    // Transform the data to a more usable format
+    const transformedData =
       data?.map((item) => ({
-        id: item.id,
-        user_id: item.user_id,
-        activity_id: item.activity_id,
-        progress: item.progress,
-        last_updated: item.last_updated,
+        ...item,
         activity_title: item.activities?.title,
         activity_duration: item.activities?.duration,
-        category_name: item.categories?.title,
-      })) || []
-    );
+        category_name: item.activities?.categories?.title,
+      })) || [];
+
+    return transformedData;
   } catch (error) {
-    console.error("Error fetching activity history:", error);
+    console.error("Error fetching user activity history:", error);
     return [];
   }
 };
