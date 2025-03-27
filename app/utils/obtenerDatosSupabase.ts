@@ -1,3 +1,4 @@
+// utils/obtenerDatosSupabase.ts
 import { supabase } from "./supabase";
 
 export interface Activity {
@@ -104,6 +105,7 @@ export const updateUserActivityProgress = async (
         user_id: userId,
         activity_id: activityId,
         progress: Math.min(100, Math.max(0, progress)),
+        last_updated: new Date().toISOString(),
       },
       {
         onConflict: "user_id,activity_id",

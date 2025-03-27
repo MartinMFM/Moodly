@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -24,13 +24,42 @@ import Slider from "@react-native-community/slider";
 
 const { width, height } = Dimensions.get("window");
 
-const ActivityDetails = ({ activity, onClose, currentCategory }) => {
+interface ActivityDetailsProps {
+  activity: {
+    id: string;
+    title: string;
+    duration: string;
+    favorite: boolean;
+    description: string;
+    image: string;
+    audio_url?: string;
+    progress?: number;
+  };
+  currentCategory: {
+    id: string;
+    title: string;
+    color: string;
+    tabIcon: string;
+    activities?: any[];
+  };
+  onClose: () => void;
+  updateProgress: (activityId: string, progress: number) => Promise<boolean>;
+}
+
+const ActivityDetails: React.FC<ActivityDetailsProps> = ({
+  activity,
+  onClose,
+  currentCategory,
+  updateProgress,
+}) => {
   const scrollY = useSharedValue(0);
   const [sound, setSound] = useState<Audio.Sound>();
   const [isPlaying, setIsPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  const [progressUpdated, setProgressUpdated] = useState(false);
+  const progressUpdateTimeout = useRef<NodeJS.Timeout | null>(null);
 
   const headerStyle = useAnimatedStyle(() => ({
     opacity: interpolate(scrollY.value, [0, 100], [1, 0.8], Extrapolate.CLAMP),
@@ -41,11 +70,58 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
     transform: [{ scale: interpolate(scrollY.value, [0, 100], [1, 0.95]) }],
   }));
 
+  const updateAudioProgress = async (currentPos: number, totalDur: number) => {
+    if (totalDur > 0) {
+      const newProgress = Math.min(
+        100,
+        Math.round((currentPos / totalDur) * 100)
+      );
+
+      // Actualizar solo si hay un cambio significativo (5% o más)
+      if (
+        Math.abs(newProgress - (activity.progress || 0)) >= 5 ||
+        newProgress === 100
+      ) {
+        const success = await updateProgress(activity.id, newProgress);
+
+        if (success) {
+          setProgressUpdated(true);
+          if (progressUpdateTimeout.current) {
+            clearTimeout(progressUpdateTimeout.current);
+          }
+          progressUpdateTimeout.current = setTimeout(() => {
+            setProgressUpdated(false);
+          }, 2000);
+        }
+      }
+    }
+  };
+
+  const handlePrimaryAction = async () => {
+    try {
+      if (currentCategory.id === "4" && activity.audio_url) {
+        // Para audio, manejar reproducción/pausa
+        if (isPlaying) {
+          await pauseSound();
+        } else {
+          await playSound();
+        }
+      } else {
+        // Para otros tipos de actividad, marcar como completado
+        const success = await updateProgress(activity.id, 100);
+        if (success) {
+          setProgressUpdated(true);
+          setTimeout(() => setProgressUpdated(false), 2000);
+        }
+      }
+    } catch (error) {
+      console.error("Error en acción principal:", error);
+    }
+  };
+
   const playSound = async () => {
     try {
       setIsLoading(true);
-
-      // Configuración inicial del audio
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
         playsInSilentModeIOS: true,
@@ -54,26 +130,34 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
       });
 
       if (sound) {
-        // Si ya existe un sonido, simplemente lo reanudamos
         await sound.playAsync();
         setIsPlaying(true);
         setIsLoading(false);
         return;
       }
 
-      // Si no existe, creamos uno nuevo
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: activity.audio_url },
         { shouldPlay: true },
-        (status) => {
+        async (status) => {
           if (status.isLoaded) {
             setDuration(status.durationMillis || 0);
             setPosition(status.positionMillis || 0);
             setIsLoading(false);
 
+            if (status.isPlaying) {
+              await updateAudioProgress(
+                status.positionMillis || 0,
+                status.durationMillis || 0
+              );
+            }
+
             if (status.didJustFinish) {
               setIsPlaying(false);
               setPosition(0);
+              await updateProgress(activity.id, 100);
+              setProgressUpdated(true);
+              setTimeout(() => setProgressUpdated(false), 2000);
             }
           }
         }
@@ -94,8 +178,15 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
         if (status.isLoaded) {
           await sound.pauseAsync();
           setIsPlaying(false);
-          // Guardamos la posición actual al pausar
           setPosition(status.positionMillis || 0);
+
+          // Actualizar progreso al pausar
+          if (status.durationMillis) {
+            await updateAudioProgress(
+              status.positionMillis || 0,
+              status.durationMillis
+            );
+          }
         }
       } catch (error) {
         console.error("Error al pausar:", error);
@@ -107,10 +198,16 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
     if (sound) {
       await sound.setPositionAsync(value);
       setPosition(value);
+
+      // Actualizar progreso cuando el usuario mueve el slider
+      if (duration > 0) {
+        await updateAudioProgress(value, duration);
+      }
     }
   };
 
-  const formatTime = (ms) => {
+  const formatTime = (ms: number) => {
+    if (isNaN(ms)) return "0:00";
     const minutes = Math.floor(ms / 60000);
     const seconds = ((ms % 60000) / 1000).toFixed(0);
     return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
@@ -122,6 +219,9 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
         sound.unloadAsync().catch((error) => {
           console.error("Error al liberar sonido:", error);
         });
+      }
+      if (progressUpdateTimeout.current) {
+        clearTimeout(progressUpdateTimeout.current);
       }
     };
   }, [sound]);
@@ -234,7 +334,10 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
                 </View>
               </View>
             ) : (
-              <TouchableOpacity style={styles.primaryActionButton}>
+              <TouchableOpacity
+                style={styles.primaryActionButton}
+                onPress={handlePrimaryAction}
+              >
                 <LinearGradient
                   colors={["#6B8BFF", "#A78BFA"]}
                   style={styles.gradientButton}
@@ -258,6 +361,12 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
             </TouchableOpacity>
           </View>
 
+          {progressUpdated && (
+            <View style={styles.progressUpdatedFeedback}>
+              <Text style={styles.progressUpdatedText}>Progreso guardado</Text>
+            </View>
+          )}
+
           <View style={styles.recommendationsContainer}>
             <Text style={styles.recommendationsTitle}>Recomendado para ti</Text>
             <Animated.ScrollView
@@ -266,9 +375,9 @@ const ActivityDetails = ({ activity, onClose, currentCategory }) => {
               contentContainerStyle={styles.recommendationsScroll}
             >
               {currentCategory.activities
-                .filter((item) => item.id !== activity.id)
-                .slice(0, 3)
-                .map((item, index) => (
+                ?.filter((item) => item.id !== activity.id)
+                ?.slice(0, 3)
+                ?.map((item) => (
                   <TouchableOpacity
                     key={item.id}
                     style={styles.recommendedItem}
@@ -537,6 +646,18 @@ const styles = StyleSheet.create({
     width: 40,
     textAlign: "center",
     opacity: 0.8,
+  },
+  progressUpdatedFeedback: {
+    position: "absolute",
+    bottom: 100,
+    alignSelf: "center",
+    backgroundColor: "rgba(0,0,0,0.7)",
+    padding: 10,
+    borderRadius: 20,
+  },
+  progressUpdatedText: {
+    color: "#FFFFFF",
+    fontSize: 14,
   },
 });
 

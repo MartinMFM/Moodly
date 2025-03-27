@@ -1,3 +1,4 @@
+// activities/ActivityCard.tsx
 import React from "react";
 import {
   View,
@@ -28,9 +29,7 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
         <View style={styles.cardImageContainer}>
           {activity.image ? (
             <Image
-              source={{
-                uri: activity.image,
-              }}
+              source={{ uri: activity.image }}
               style={styles.activityImage}
               resizeMode="cover"
               onError={(e) =>
@@ -42,6 +41,13 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
               style={[styles.activityImage, { backgroundColor: "#E1E6EF" }]}
             >
               <Ionicons name="image-outline" size={24} color="#A0A0A0" />
+            </View>
+          )}
+
+          {/* Badge de completado */}
+          {activity.progress >= 100 && (
+            <View style={styles.completedBadge}>
+              <Ionicons name="checkmark" size={16} color="#FFFFFF" />
             </View>
           )}
         </View>
@@ -56,19 +62,32 @@ const ActivityCard = ({ activity, toggleFavorite, onPress, index }) => {
               <Text style={styles.activityDuration}>{activity.duration}</Text>
             </View>
 
-            {activity.progress > 0 && (
-              <View style={styles.progressContainer}>
-                <View style={styles.progressBar}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      { width: `${activity.progress}%` },
-                    ]}
-                  />
-                </View>
-                <Text style={styles.progressText}>{activity.progress}%</Text>
+            {/* Barra de progreso mejorada */}
+            <View style={styles.progressContainer}>
+              <View style={styles.progressBar}>
+                <LinearGradient
+                  colors={
+                    activity.progress >= 100
+                      ? ["#4CAF50", "#81C784"]
+                      : ["#6B8BFF", "#A78BFA"]
+                  }
+                  style={[
+                    styles.progressFill,
+                    { width: `${activity.progress}%` },
+                  ]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                />
               </View>
-            )}
+              <Text
+                style={[
+                  styles.progressText,
+                  activity.progress >= 100 && { color: "#4CAF50" },
+                ]}
+              >
+                {activity.progress}%
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -117,6 +136,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: "hidden",
     marginRight: 15,
+    position: "relative",
   },
   activityImage: {
     width: 70,
@@ -124,6 +144,18 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
+  },
+  completedBadge: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#4CAF50",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
   },
   activityContent: {
     flex: 1,
@@ -159,10 +191,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#E1E6EF",
     borderRadius: 2,
     marginRight: 5,
+    overflow: "hidden",
   },
   progressFill: {
     height: 4,
-    backgroundColor: "#6B8BFF",
     borderRadius: 2,
   },
   progressText: {

@@ -3,32 +3,62 @@ import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn } from "react-native-reanimated";
 
-const ProgressTracker = () => {
-  // En una app real, estos valores vendrían de un estado global o una API
-  const progress = 35;
-  const completedActivities = 1;
-  const totalActivities = 3;
+interface ProgressTrackerProps {
+  completedActivities: number;
+  totalActivities?: number;
+}
+
+const ProgressTracker: React.FC<ProgressTrackerProps> = ({
+  completedActivities,
+  totalActivities = 3,
+}) => {
+  const progress = Math.min(
+    100,
+    Math.round((completedActivities / totalActivities) * 100)
+  );
 
   return (
-    <Animated.View 
+    <Animated.View
       style={styles.progressTrackerContainer}
       entering={FadeIn.duration(400).delay(100)}
     >
       <View style={styles.progressHeader}>
         <Text style={styles.progressTitle}>Tu progreso diario</Text>
         <TouchableOpacity>
-          <Ionicons name="information-circle-outline" size={20} color="#8F9BB3" />
+          <Ionicons
+            name="information-circle-outline"
+            size={20}
+            color="#8F9BB3"
+          />
         </TouchableOpacity>
       </View>
       <View style={styles.progressBarContainer}>
-        <View style={[styles.progressBarFill, {width: `${progress}%`}]} />
+        <View
+          style={[
+            styles.progressBarFill,
+            { width: `${progress}%` },
+            progress >= 100 && styles.progressBarFillCompleted,
+          ]}
+        />
       </View>
       <View style={styles.progressStats}>
         <Text style={styles.progressStatsText}>
           {completedActivities} de {totalActivities} actividades completadas
         </Text>
-        <Text style={styles.progressPercentage}>{progress}%</Text>
+        <Text
+          style={[
+            styles.progressPercentage,
+            progress >= 100 && styles.progressPercentageCompleted,
+          ]}
+        >
+          {progress}%
+        </Text>
       </View>
+      {progress >= 100 && (
+        <Text style={styles.completionMessage}>
+          ¡Objetivo diario cumplido! 🎉
+        </Text>
+      )}
       <TouchableOpacity style={styles.viewDetailsButton}>
         <Text style={styles.viewDetailsText}>Ver detalles</Text>
         <Ionicons name="chevron-forward" size={14} color="#6B8BFF" />
@@ -72,6 +102,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#6B8BFF",
     borderRadius: 3,
   },
+  progressBarFillCompleted: {
+    backgroundColor: "#4CAF50",
+  },
   progressStats: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -87,9 +120,12 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#2E3A59",
   },
+  progressPercentageCompleted: {
+    color: "#4CAF50",
+  },
   viewDetailsButton: {
     flexDirection: "row",
-    alignItems: "center", 
+    alignItems: "center",
     alignSelf: "flex-end",
     paddingVertical: 5,
     paddingHorizontal: 5,
@@ -98,7 +134,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#6B8BFF",
     marginRight: 2,
-  }
+  },
+  completionMessage: {
+    fontSize: 14,
+    color: "#4CAF50",
+    fontWeight: "600",
+    textAlign: "center",
+    marginBottom: 8,
+  },
 });
 
 export default ProgressTracker;

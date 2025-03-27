@@ -43,7 +43,7 @@ const Actividades = () => {
 
   const {
     categories,
-    userProgress,
+    dailyProgress,
     isLoading,
     error,
     toggleFavorite,
@@ -182,7 +182,11 @@ const Actividades = () => {
           )}
 
           {/* Progreso diario */}
-          <ProgressTracker progressData={userProgress} />
+          {console.log("dailyProgress", dailyProgress)}
+          <ProgressTracker
+            completedActivities={dailyProgress.completed}
+            totalActivities={dailyProgress.goal}
+          />
 
           {/* Estado de ánimo */}
           <MoodTracker />
