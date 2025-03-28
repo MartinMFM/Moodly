@@ -123,13 +123,13 @@ const ProgressTracker: React.FC<ProgressTrackerProps> = ({
       >
         <View style={styles.progressHeader}>
           <Text style={styles.progressTitle}>Tu progreso diario</Text>
-          <TouchableOpacity onPress={() => setShowHistory(true)}>
+          {/* <TouchableOpacity onPress={() => setShowHistory(true)}>
             <Ionicons
               name="information-circle-outline"
               size={20}
               color="#8F9BB3"
             />
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
         <View style={styles.progressBarContainer}>
           <View

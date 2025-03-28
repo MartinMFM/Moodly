@@ -52,6 +52,9 @@ const Actividades = () => {
     updateProgress,
     refresh,
     user,
+    todayMood,
+    moodHistory,
+    saveDailyMood,
   } = useActivities();
 
   const handleActivityPress = (activity: Activity) => {
@@ -206,7 +209,11 @@ const Actividades = () => {
           />
 
           {/* Estado de ánimo */}
-          <MoodTracker />
+          <MoodTracker
+            todayMood={todayMood}
+            moodHistory={moodHistory}
+            saveDailyMood={saveDailyMood}
+          />
 
           {/* Lista de actividades */}
           <View style={styles.listHeaderContainer}>

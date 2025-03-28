@@ -5,9 +5,13 @@ import {
   fetchUserActivityHistory,
   toggleFavoriteActivity,
   updateUserActivityProgress,
+  saveMoodEntry,
+  getTodaysMood,
+  getMoodHistory,
   Activity,
   Category,
   ActivityHistory,
+  MoodEntry,
 } from "../../../utils/obtenerDatosSupabase";
 import { supabase } from "@/app/utils/supabase";
 
@@ -16,6 +20,8 @@ export const useActivities = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [userProgress, setUserProgress] = useState<Record<string, number>>({});
   const [activityHistory, setActivityHistory] = useState<ActivityHistory[]>([]);
+  const [moodHistory, setMoodHistory] = useState<MoodEntry[]>([]);
+  const [todayMood, setTodayMood] = useState<number | null>(null);
   const [dailyProgress, setDailyProgress] = useState({
     completed: 0,
     goal: 3,
@@ -24,17 +30,14 @@ export const useActivities = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Función para verificar y reiniciar el progreso diario
   const checkAndResetDailyProgress = () => {
     const today = new Date().toDateString();
     if (dailyProgress.lastUpdated !== today) {
       setDailyProgress({
         completed: 0,
-        goal: 3, // Puedes ajustar este valor según necesidades
+        goal: 3,
         lastUpdated: today,
       });
-
-      // También reiniciamos el progreso local para las actividades
       setUserProgress({});
       setCategories((prev) =>
         prev.map((category) => ({
@@ -53,20 +56,31 @@ export const useActivities = () => {
     try {
       setIsLoading(true);
       setError(null);
-      checkAndResetDailyProgress(); // Verificamos al cargar los datos
+      checkAndResetDailyProgress();
 
       const {
         data: { user: authUser },
       } = await supabase.auth.getUser();
       setUser(authUser);
 
-      const [categoriesData, progressData, historyData] = await Promise.all([
-        fetchCategoriesWithActivities(authUser?.id),
-        authUser ? fetchUserProgress(authUser.id) : Promise.resolve({}),
-        authUser ? fetchUserActivityHistory(authUser.id) : Promise.resolve([]),
-      ]);
-
       if (authUser) {
+        const [
+          categoriesData,
+          progressData,
+          historyData,
+          moodData,
+          moodHistoryData,
+        ] = await Promise.all([
+          fetchCategoriesWithActivities(authUser.id),
+          fetchUserProgress(authUser.id),
+          fetchUserActivityHistory(authUser.id),
+          getTodaysMood(authUser.id),
+          getMoodHistory(authUser.id),
+        ]);
+
+        setTodayMood(moodData);
+        setMoodHistory(moodHistoryData);
+
         const today = new Date().toDateString();
         const completedToday = historyData.filter((item) => {
           const itemDate = new Date(item.last_updated).toDateString();
@@ -79,25 +93,42 @@ export const useActivities = () => {
           lastUpdated: today,
         });
         setActivityHistory(historyData);
+
+        const enrichedCategories = categoriesData.map((category) => ({
+          ...category,
+          tabIcon: category.tab_icon,
+          activities:
+            category.activities?.map((activity) => ({
+              ...activity,
+              progress: progressData[activity.id] || 0,
+            })) || [],
+        }));
+
+        setCategories(enrichedCategories);
+        setUserProgress(progressData);
       }
-
-      const enrichedCategories = categoriesData.map((category) => ({
-        ...category,
-        tabIcon: category.tab_icon,
-        activities:
-          category.activities?.map((activity) => ({
-            ...activity,
-            progress: progressData[activity.id] || 0,
-          })) || [],
-      }));
-
-      setCategories(enrichedCategories);
-      setUserProgress(progressData);
     } catch (err) {
       setError("Error al cargar los datos");
       console.error("Error in loadData:", err);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const saveDailyMood = async (moodIndex: number) => {
+    if (!user) return false;
+
+    try {
+      const success = await saveMoodEntry(user.id, moodIndex);
+      if (success) {
+        setTodayMood(moodIndex);
+        const updatedHistory = await getMoodHistory(user.id);
+        setMoodHistory(updatedHistory);
+      }
+      return success;
+    } catch (error) {
+      console.error("Error saving mood:", error);
+      return false;
     }
   };
 
@@ -108,7 +139,6 @@ export const useActivities = () => {
     if (!user) return false;
 
     try {
-      // Optimistic update
       setCategories((prev) =>
         prev.map((category) => ({
           ...category,
@@ -128,7 +158,6 @@ export const useActivities = () => {
       );
 
       if (!success) {
-        // Revert if API call fails
         setCategories((prev) =>
           prev.map((category) => ({
             ...category,
@@ -158,7 +187,6 @@ export const useActivities = () => {
       const nowCompleted = clampedProgress >= 100;
       const today = new Date().toDateString();
 
-      // Solo actualizamos si es el mismo día o si estamos completando una actividad
       if (dailyProgress.lastUpdated === today || nowCompleted) {
         const success = await updateUserActivityProgress(
           user.id,
@@ -242,10 +270,13 @@ export const useActivities = () => {
     userProgress,
     dailyProgress,
     activityHistory,
+    moodHistory,
+    todayMood,
     isLoading,
     error,
     toggleFavoriteActivity: handleToggleFavorite,
     updateProgress,
+    saveDailyMood,
     refresh: loadData,
     user,
   };

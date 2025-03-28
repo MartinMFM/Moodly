@@ -32,6 +32,13 @@ export interface ActivityHistory {
   category_name?: string;
 }
 
+// Interface simplificada
+export interface MoodEntry {
+  id: string;
+  mood_index: number;
+  created_at: string;
+}
+
 export const fetchCategoriesWithActivities = async (
   userId?: string
 ): Promise<Category[]> => {
@@ -208,5 +215,63 @@ export const updateUserActivityProgress = async (
   } catch (error) {
     console.error("Error updating progress:", error);
     return false;
+  }
+};
+
+// Función para guardar el estado de ánimo
+export const saveMoodEntry = async (
+  userId: string,
+  moodIndex: number
+): Promise<boolean> => {
+  try {
+    const { error } = await supabase.from("user_mood_history").insert({
+      user_id: userId,
+      mood_index: moodIndex,
+    });
+
+    if (error) throw error;
+    return true;
+  } catch (error) {
+    console.error("Error saving mood entry:", error);
+    return false;
+  }
+};
+
+export const getTodaysMood = async (userId: string): Promise<number | null> => {
+  try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const { data, error } = await supabase
+      .from("user_mood_history")
+      .select("mood_index")
+      .eq("user_id", userId)
+      .gte("created_at", today.toISOString())
+      .order("created_at", { ascending: false })
+      .maybeSingle();
+    console.log("datamood: ", data);
+
+    if (error) throw error;
+    return data?.mood_index ?? null;
+  } catch (error) {
+    console.error("Error fetching today's mood:", error);
+    return null;
+  }
+};
+
+// Función para obtener el historial
+export const getMoodHistory = async (userId: string): Promise<MoodEntry[]> => {
+  try {
+    const { data, error } = await supabase
+      .from("user_mood_history")
+      .select("id, mood_index, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+    return data || [];
+  } catch (error) {
+    console.error("Error fetching mood history:", error);
+    return [];
   }
 };
