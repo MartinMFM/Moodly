@@ -5,204 +5,499 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  SafeAreaView,
+  StatusBar,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Dimensions,
+  Alert,
 } from "react-native";
-import { FontAwesome } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { supabase } from "./utils/supabase";
+import { LinearGradient } from "expo-linear-gradient";
+import Animated, { FadeIn, SlideInRight } from "react-native-reanimated";
 
-const Login: React.FC = () => {
+const { width, height } = Dimensions.get("window");
+
+const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     // Validar que los campos no estén vacíos
     if (!email || !password) {
-      setErrorMessage("Todos los campos son obligatorios.");
+      setErrorMessage("Por favor completa todos los campos");
       return;
     }
 
-    // Iniciar sesión
-    supabase.auth.signInWithPassword({ email, password }).then(({ error }) => {
+    setIsLoading(true);
+    
+    try {
+      // Iniciar sesión con Supabase
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password: password.trim(),
+      });
+      
       if (error) {
         console.log("Error:", error.message);
+        
         if (error.message.includes("Invalid login credentials")) {
           setErrorMessage(
-            "El correo electrónico o la contraseña son incorrectos."
+            "El correo electrónico o la contraseña son incorrectos"
           );
-        }
-        if (error.message.includes("invalid email")) {
-          setErrorMessage("El correo electrónico no es válido.");
-        }
-        if (error.message.includes("User not found")) {
-          setErrorMessage("El usuario no está registrado.");
-        }
-        if (error.message.includes("password is required")) {
-          setErrorMessage("La contraseña es obligatoria.");
-        }
-        if (
+        } else if (error.message.includes("invalid email")) {
+          setErrorMessage("Por favor introduce un correo electrónico válido");
+        } else if (error.message.includes("User not found")) {
+          setErrorMessage("Este usuario no está registrado");
+        } else if (error.message.includes("password is required")) {
+          setErrorMessage("La contraseña es obligatoria");
+        } else if (
           error.message.includes("Password should be at least 6 characters")
         ) {
-          setErrorMessage("La contraseña debe tener al menos 6 caracteres.");
+          setErrorMessage("La contraseña debe tener al menos 6 caracteres");
+        } else {
+          setErrorMessage("Ha ocurrido un error. Inténtalo de nuevo");
         }
       } else {
+        // Si la autenticación es exitosa
         setErrorMessage("");
-        alert("Inicio de sesión exitoso.");
-        router.push("/inicio");
+        console.log("Login exitoso, redirigiendo...");
+        
+        // Agregar un pequeño retraso para permitir que los componentes se desmoten correctamente
+        setTimeout(() => {
+          router.replace("/inicio");
+        }, 100);
       }
-    });
+    } catch (err) {
+      console.error("Error inesperado:", err);
+      setErrorMessage("Ha ocurrido un error inesperado");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const toggleShowPassword = () => {
-    setShowPassword(!showPassword); // Alternar entre mostrar y ocultar contraseña
+    setShowPassword(!showPassword);
+  };
+  
+  const handleGoogleLogin = async () => {
+    try {
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: 'moodly://login'
+        }
+      });
+      
+      if (error) {
+        console.error("Error de autenticación con Google:", error.message);
+        setErrorMessage("No se pudo iniciar sesión con Google");
+      }
+    } catch (error) {
+      console.error("Error inesperado:", error);
+      setErrorMessage("Ha ocurrido un error inesperado");
+    }
+  };
+
+  const handleBack = () => {
+    // Usar back() para volver a la pantalla anterior de forma simple
+    try {
+      router.back();
+    } catch (error) {
+      // Si back() falla por alguna razón, usar replace como respaldo
+      router.replace("/");
+    }
   };
 
   return (
-    <View style={styles.container}>
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={() => router.push("/")}
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar barStyle="light-content" backgroundColor="#6B8BFF" />
+      
+      <LinearGradient
+        colors={["#8489E8", "#6B8BFF"]}
+        style={styles.gradientBackground}
       >
-        <FontAwesome name="arrow-left" size={24} color="black" />
-      </TouchableOpacity>
-      <Text style={styles.title}>Acceder a su cuenta</Text>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={styles.container}
+        >
+          <ScrollView 
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* Botón de regreso */}
+            <Animated.View 
+              style={styles.headerContainer}
+              entering={SlideInRight.duration(400)}
+            >
+              <TouchableOpacity
+                style={styles.backButton}
+                onPress={handleBack}
+              >
+                <Ionicons name="arrow-back" size={24} color="white" />
+              </TouchableOpacity>
+            </Animated.View>
+            
+            {/* Logo y título */}
+            <Animated.View 
+              style={styles.logoContainer}
+              entering={FadeIn.duration(800)}
+            >
+              <Image
+                style={styles.logo}
+                source={require("./assets/images/logoapps.png")}
+              />
+              <Text style={styles.welcomeBack}>¡Bienvenido de nuevo!</Text>
+              <Text style={styles.subtitle}>
+                Ingresa tus credenciales para continuar
+              </Text>
+            </Animated.View>
+            
+            {/* Formulario */}
+            <Animated.View 
+              style={styles.formContainer}
+              entering={FadeIn.duration(800).delay(200)}
+            >
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Correo electrónico</Text>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="mail-outline" size={20} color="#8F9BB3" />
+                  <TextInput
+                    placeholder="tucorreo@ejemplo.com"
+                    value={email}
+                    onChangeText={(text) => {
+                      setEmail(text);
+                      setErrorMessage("");
+                    }}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    style={styles.input}
+                    placeholderTextColor="#8F9BB3"
+                  />
+                </View>
+              </View>
 
-      <Text style={styles.label}>Correo electrónico</Text>
-      <View style={styles.inputContainer}>
-        <TextInput
-          placeholder=""
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          style={styles.input}
-        />
-        <FontAwesome name="check" size={20} color="gray" style={styles.icon} />
-      </View>
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Contraseña</Text>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="lock-closed-outline" size={20} color="#8F9BB3" />
+                  <TextInput
+                    placeholder="Tu contraseña"
+                    value={password}
+                    onChangeText={(text) => {
+                      setPassword(text);
+                      setErrorMessage("");
+                    }}
+                    secureTextEntry={!showPassword}
+                    style={styles.input}
+                    placeholderTextColor="#8F9BB3"
+                  />
+                  <TouchableOpacity onPress={toggleShowPassword}>
+                    <Ionicons
+                      name={showPassword ? "eye-off-outline" : "eye-outline"}
+                      size={20}
+                      color="#8F9BB3"
+                    />
+                  </TouchableOpacity>
+                </View>
+              </View>
 
-      <Text style={styles.label}>Contraseña</Text>
-      <View style={styles.inputContainer}>
-        <TextInput
-          placeholder=""
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry={!showPassword} // Mostrar u ocultar contraseña
-          style={styles.input}
-        />
-        <TouchableOpacity onPress={toggleShowPassword} style={styles.icon}>
-          <FontAwesome
-            name={showPassword ? "eye-slash" : "eye"} // Cambiar ícono según el estado
-            size={20}
-            color="gray"
-          />
-        </TouchableOpacity>
-      </View>
-      {errorMessage ? (
-        <Text style={styles.errorText}>{errorMessage}</Text>
-      ) : null}
-      <TouchableOpacity style={styles.button} onPress={handleSubmit}>
-        <Text style={styles.buttonText}>Iniciar Sesión</Text>
-      </TouchableOpacity>
+              <TouchableOpacity 
+                style={styles.forgotPasswordButton}
+                onPress={() => router.push("/forgot-password")}
+              >
+                <Text style={styles.forgotPasswordText}>¿Olvidaste tu contraseña?</Text>
+              </TouchableOpacity>
 
-      <TouchableOpacity style={styles.googleButton}>
-        <FontAwesome name="google" size={20} color="black" />
-        <Text style={styles.googleButtonText}>Iniciar sesión con Google</Text>
-      </TouchableOpacity>
+              {errorMessage ? (
+                <View style={styles.errorContainer}>
+                  <Ionicons name="alert-circle" size={18} color="#FF5C8A" />
+                  <Text style={styles.errorText}>{errorMessage}</Text>
+                </View>
+              ) : null}
 
-      <TouchableOpacity onPress={() => router.push("/register")}>
-        <Text style={styles.linkText}>¿No tienes una cuenta? Regístrate</Text>
-      </TouchableOpacity>
-    </View>
+              <TouchableOpacity
+                style={[styles.loginButton, isLoading && styles.disabledButton]}
+                onPress={handleSubmit}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <View style={styles.loadingContainer}>
+                    <View style={styles.loadingDot} />
+                    <View style={styles.loadingDot} />
+                    <View style={styles.loadingDot} />
+                  </View>
+                ) : (
+                  <Text style={styles.buttonText}>Iniciar Sesión</Text>
+                )}
+              </TouchableOpacity>
+
+              <View style={styles.orContainer}>
+                <View style={styles.line} />
+                <Text style={styles.orText}>o</Text>
+                <View style={styles.line} />
+              </View>
+
+              <TouchableOpacity 
+                style={styles.googleButton}
+                onPress={handleGoogleLogin}
+              >
+                <Image 
+                  source={require('./assets/images/google-icon.png')}
+                  style={styles.googleIcon}
+                  defaultSource={require('./assets/images/google-icon.png')}
+                />
+                <Text style={styles.googleButtonText}>
+                  Continuar con Google
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
+
+            <View style={styles.registerContainer}>
+              <Text style={styles.registerText}>¿Aún no tienes una cuenta?</Text>
+              <TouchableOpacity onPress={() => router.push("/register")}>
+                <Text style={styles.registerLink}>Regístrate</Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+        
+        {/* Círculos decorativos */}
+        <View style={[styles.decorCircle, styles.circle1]} />
+        <View style={[styles.decorCircle, styles.circle2]} />
+      </LinearGradient>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+  gradientBackground: {
+    flex: 1,
+  },
   container: {
     flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#8489e8",
-    paddingHorizontal: 20,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: "bold",
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+  },
+  headerContainer: {
+    width: "100%",
+    marginTop: Platform.OS === 'ios' ? 10 : 40,
+    flexDirection: "row",
+    justifyContent: "flex-start",
+  },
+  backButton: {
+    height: 44,
+    width: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoContainer: {
+    alignItems: "center",
+    marginTop: height * 0.0,
+    marginBottom: height * 0.03,
+  },
+  logo: {
+    width: 80,
+    height: 80,
+    resizeMode: "contain",
+  },
+  welcomeBack: {
+    fontSize: 28,
+    fontWeight: "700",
+    color: "#FFFFFF",
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontSize: 16,
+    color: "rgba(255, 255, 255, 0.8)",
+    textAlign: "center",
+  },
+  formContainer: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 24,
+    shadowColor: "#000",
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 5,
     marginBottom: 20,
-    color: "#000",
+  },
+  inputGroup: {
+    marginBottom: 20,
   },
   label: {
-    alignSelf: "flex-start",
-    marginBottom: 5,
     fontSize: 16,
-    color: "#000",
+    fontWeight: "600",
+    color: "#2E3A59",
+    marginBottom: 8,
   },
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    width: "100%",
-    backgroundColor: "white",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    marginBottom: 15,
+    backgroundColor: "#F7F9FC",
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: "#E4E9F2",
+    paddingHorizontal: 16,
+    height: 56,
   },
   input: {
     flex: 1,
-    height: 50,
+    height: 56,
     fontSize: 16,
+    color: "#2E3A59",
+    marginLeft: 8,
+  },
+  forgotPasswordButton: {
+    alignSelf: "flex-end",
+    marginBottom: 24,
+  },
+  forgotPasswordText: {
+    color: "#6B8BFF",
+    fontWeight: "600",
+    fontSize: 14,
+  },
+  errorContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFE8EF",
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 16,
   },
   errorText: {
-    color: "red",
+    color: "#FF5C8A",
     fontSize: 14,
-    marginBottom: 10,
-    textAlign: "center",
+    marginLeft: 6,
+    flex: 1,
   },
-  icon: {
-    marginLeft: 10,
-  },
-  button: {
-    width: "100%",
-    backgroundColor: "#0035c8",
-    padding: 15,
-    borderRadius: 10,
+  loginButton: {
+    backgroundColor: "#6B8BFF",
+    borderRadius: 12,
+    height: 56,
     alignItems: "center",
-    marginBottom: 10,
+    justifyContent: "center",
+    shadowColor: "#6B8BFF",
+    shadowOffset: {
+      width: 0,
+      height: 4,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 3,
   },
-  backButton: {
-    position: "absolute",
-    top: 40,
-    left: 20,
+  disabledButton: {
+    opacity: 0.7,
+  },
+  loadingContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#FFFFFF",
+    margin: 3,
+    opacity: 0.8,
   },
   buttonText: {
-    color: "white",
-    fontSize: 16,
-    fontWeight: "bold",
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  orContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginVertical: 20,
+  },
+  line: {
+    flex: 1,
+    height: 1,
+    backgroundColor: "#E4E9F2",
+  },
+  orText: {
+    marginHorizontal: 12,
+    color: "#8F9BB3",
+    fontWeight: "500",
   },
   googleButton: {
     flexDirection: "row",
     alignItems: "center",
-    width: "100%",
-    backgroundColor: "white",
-    padding: 15,
-    borderRadius: 10,
     justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    height: 56,
     borderWidth: 1,
-    borderColor: "#ddd",
-    marginBottom: 10,
+    borderColor: "#E4E9F2",
+  },
+  googleIcon: {
+    width: 24,
+    height: 24,
+    marginRight: 12,
   },
   googleButtonText: {
-    marginLeft: 10,
     fontSize: 16,
-    color: "#000",
+    color: "#2E3A59",
+    fontWeight: "600",
   },
-  linkText: {
-    color: "#0035c8",
-    fontWeight: "bold",
-    marginTop: 10,
+  registerContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 20,
+    marginBottom: 30,
+  },
+  registerText: {
+    color: "rgba(255, 255, 255, 0.8)",
+    fontSize: 16,
+  },
+  registerLink: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+    fontSize: 16,
+    marginLeft: 4,
+  },
+  // Círculos decorativos
+  decorCircle: {
+    position: 'absolute',
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    zIndex: -1,
+  },
+  circle1: {
+    width: width * 0.8,
+    height: width * 0.8,
+    top: -width * 0.2,
+    right: -width * 0.2,
+  },
+  circle2: {
+    width: width * 0.5,
+    height: width * 0.5,
+    bottom: -width * 0.25,
+    left: -width * 0.25,
   },
 });
 
