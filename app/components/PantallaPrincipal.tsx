@@ -20,19 +20,23 @@ import Animated, {
   FadeInUp,
   SlideInRight,
 } from "react-native-reanimated";
+import { useChatAssistant } from "./hooks/useChatAssistant"; // Importamos nuestro hook personalizado
 
 const { width } = Dimensions.get("window");
 const AnimatedTouchableOpacity =
   Animated.createAnimatedComponent(TouchableOpacity);
 
 const PantallaPrincipal = () => {
-  const [messages, setMessages] = useState([
-    {
-      text: "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?",
-      fromUser: false,
-      timestamp: new Date(),
-    },
-  ]);
+  const {
+    messages,
+    isLoading: isLoadingMessages,
+    addMessage,
+    clearMessages,
+    setMessages,
+  } = useChatAssistant(
+    "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?"
+  );
+
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(true);
@@ -48,6 +52,16 @@ const PantallaPrincipal = () => {
     "Me siento ansioso",
   ];
 
+  // Función para determinar si se deben mostrar sugerencias
+  useEffect(() => {
+    // Mostrar sugerencias si solo hay un mensaje (el inicial)
+    if (messages.length <= 1) {
+      setShowSuggestions(true);
+    } else {
+      setShowSuggestions(false);
+    }
+  }, [messages]);
+
   // Función para enviar mensajes a la API
   const sendMessage = async (text) => {
     if (!text.trim()) return;
@@ -55,14 +69,15 @@ const PantallaPrincipal = () => {
     // Ocultar sugerencias después del primer mensaje
     setShowSuggestions(false);
 
-    // Agregar mensaje del usuario
+    // Crear mensaje del usuario
     const userMessage = {
       text: text,
       fromUser: true,
       timestamp: new Date(),
     };
 
-    setMessages((prevMessages) => [...prevMessages, userMessage]);
+    // Añadir mensaje del usuario a la interfaz y a Supabase
+    await addMessage(userMessage);
     setInput("");
     setIsLoading(true);
 
@@ -99,7 +114,7 @@ const PantallaPrincipal = () => {
 
       const data = await response.json();
 
-      // Agregar respuesta del bot
+      // Crear respuesta del bot
       const botMessage = {
         text: data.response || data.message,
         fromUser: false,
@@ -107,11 +122,12 @@ const PantallaPrincipal = () => {
         metadata: data.metadata,
       };
 
-      setMessages((prevMessages) => [...prevMessages, botMessage]);
+      // Añadir respuesta del bot a la interfaz y a Supabase
+      await addMessage(botMessage);
     } catch (error) {
       console.error("Error:", error);
 
-      // Mensaje de error en caso de fallo
+      // Crear mensaje de error
       const errorMessage = {
         text: "Lo siento, ocurrió un error al procesar tu mensaje. Por favor, inténtalo de nuevo.",
         fromUser: false,
@@ -119,7 +135,8 @@ const PantallaPrincipal = () => {
         isError: true,
       };
 
-      setMessages((prevMessages) => [...prevMessages, errorMessage]);
+      // Añadir mensaje de error a la interfaz y a Supabase
+      await addMessage(errorMessage);
     } finally {
       setIsLoading(false);
     }
@@ -319,37 +336,43 @@ const PantallaPrincipal = () => {
           <TouchableOpacity
             style={styles.newChatButton}
             onPress={() => {
-              setMessages([
-                {
-                  text: "Hola, soy tu asistente psicológico. ¿Cómo te sientes hoy?",
-                  fromUser: false,
-                  timestamp: new Date(),
-                },
-              ]);
-              setShowSuggestions(true);
+              // Borrar todos los mensajes y reiniciar la conversación
+              clearMessages();
             }}
           >
             <Ionicons name="refresh-outline" size={18} color="white" />
           </TouchableOpacity>
         </Animated.View>
 
-        {/* Messages */}
-        <FlatList
-          ref={flatListRef}
-          data={messages}
-          renderItem={renderMessage}
-          keyExtractor={(_, index) => index.toString()}
-          style={styles.messagesList}
-          contentContainerStyle={styles.messagesContent}
-          ListFooterComponent={renderFooter}
-          onContentSizeChange={() =>
-            flatListRef.current?.scrollToEnd({ animated: true })
-          }
-          onLayout={() => flatListRef.current?.scrollToEnd({ animated: true })}
-        />
+        {/* Loader mientras se cargan mensajes */}
+        {isLoadingMessages ? (
+          <View style={styles.centerLoader}>
+            <ActivityIndicator size="large" color="#6B8BFF" />
+            <Text style={styles.loadingText}>Cargando mensajes...</Text>
+          </View>
+        ) : (
+          <>
+            {/* Messages */}
+            <FlatList
+              ref={flatListRef}
+              data={messages}
+              renderItem={renderMessage}
+              keyExtractor={(_, index) => index.toString()}
+              style={styles.messagesList}
+              contentContainerStyle={styles.messagesContent}
+              ListFooterComponent={renderFooter}
+              onContentSizeChange={() =>
+                flatListRef.current?.scrollToEnd({ animated: true })
+              }
+              onLayout={() =>
+                flatListRef.current?.scrollToEnd({ animated: true })
+              }
+            />
 
-        {/* Sugerencias */}
-        {renderSuggestions()}
+            {/* Sugerencias */}
+            {renderSuggestions()}
+          </>
+        )}
 
         {/* Message Input */}
         <KeyboardAvoidingView
@@ -365,17 +388,18 @@ const PantallaPrincipal = () => {
               placeholder="Escribe tu mensaje aquí..."
               value={input}
               onChangeText={setInput}
-              editable={!isLoading}
+              editable={!isLoading && !isLoadingMessages}
               multiline
               placeholderTextColor="#8F9BB3"
             />
             <TouchableOpacity
               style={[
                 styles.sendButton,
-                (!input.trim() || isLoading) && styles.disabledButton,
+                (!input.trim() || isLoading || isLoadingMessages) &&
+                  styles.disabledButton,
               ]}
               onPress={() => input.trim() && sendMessage(input)}
-              disabled={!input.trim() || isLoading}
+              disabled={!input.trim() || isLoading || isLoadingMessages}
             >
               {isLoading ? (
                 <ActivityIndicator size="small" color="white" />
@@ -390,6 +414,7 @@ const PantallaPrincipal = () => {
   );
 };
 
+// Mantén los estilos originales y añade nuevos estilos para el loader central
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
@@ -550,7 +575,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#999",
     marginHorizontal: 3,
     opacity: 0.8,
-    // Nota: Animación implementada con @react-native-reanimated
   },
   badgeContainer: {
     borderRadius: 12,
@@ -632,6 +656,17 @@ const styles = StyleSheet.create({
   suggestionText: {
     color: "#6B8BFF",
     fontSize: 13,
+  },
+  // Nuevos estilos para el loader central
+  centerLoader: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingText: {
+    marginTop: 10,
+    color: "#6B8BFF",
+    fontSize: 16,
   },
 });
 
