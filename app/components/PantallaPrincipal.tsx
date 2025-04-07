@@ -20,7 +20,9 @@ import Animated, {
   FadeInUp,
   SlideInRight,
 } from "react-native-reanimated";
-import { useChatAssistant } from "./hooks/useChatAssistant"; // Importamos nuestro hook personalizado
+import { useChatAssistant } from "./hooks/useChatAssistant";
+import * as FileSystem from 'expo-file-system';
+import { Audio } from 'expo-av';
 
 const { width } = Dimensions.get("window");
 const AnimatedTouchableOpacity =
@@ -41,9 +43,24 @@ const PantallaPrincipal = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const flatListRef = useRef(null);
+  
+  // Estados para la funcionalidad de voz
+  const [isVoiceModeActive, setIsVoiceModeActive] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [isProcessingAudio, setIsProcessingAudio] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
+  
+  // Referencias para la grabación de voz
+  const recording = useRef(null);
+  const timerRef = useRef(null);
+  const transcriptionIntervalRef = useRef(null);
+  const liveMessageRef = useRef(null);
 
-  // URL de la API del chatbot
-  const BACKEND_URL = "https://backendchatbot-p5pf.onrender.com/api/chat";
+  // URLs para las APIs
+  const BACKEND_BASE_URL = "https://backendchatbot-p5pf.onrender.com";
+  const CHAT_URL = `${BACKEND_BASE_URL}/api/chat`;
 
   const suggestions = [
     "Me siento triste últimamente",
@@ -54,7 +71,6 @@ const PantallaPrincipal = () => {
 
   // Función para determinar si se deben mostrar sugerencias
   useEffect(() => {
-    // Mostrar sugerencias si solo hay un mensaje (el inicial)
     if (messages.length <= 1) {
       setShowSuggestions(true);
     } else {
@@ -66,7 +82,6 @@ const PantallaPrincipal = () => {
   const sendMessage = async (text) => {
     if (!text.trim()) return;
 
-    // Ocultar sugerencias después del primer mensaje
     setShowSuggestions(false);
 
     // Crear mensaje del usuario
@@ -76,7 +91,6 @@ const PantallaPrincipal = () => {
       timestamp: new Date(),
     };
 
-    // Añadir mensaje del usuario a la interfaz y a Supabase
     await addMessage(userMessage);
     setInput("");
     setIsLoading(true);
@@ -95,7 +109,7 @@ const PantallaPrincipal = () => {
       });
 
       // Enviar la solicitud al backend
-      const response = await fetch(BACKEND_URL, {
+      const response = await fetch(CHAT_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -122,7 +136,7 @@ const PantallaPrincipal = () => {
         metadata: data.metadata,
       };
 
-      // Añadir respuesta del bot a la interfaz y a Supabase
+      // Añadir respuesta del bot
       await addMessage(botMessage);
     } catch (error) {
       console.error("Error:", error);
@@ -135,11 +149,397 @@ const PantallaPrincipal = () => {
         isError: true,
       };
 
-      // Añadir mensaje de error a la interfaz y a Supabase
       await addMessage(errorMessage);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // Función para iniciar la grabación con transcripción en tiempo real
+  const startRecording = async () => {
+    try {
+      setErrorMessage('');
+      setLiveTranscript('');
+      console.log("Iniciando grabación con transcripción en tiempo real...");
+      
+      // Solicitar permisos
+      const { status } = await Audio.requestPermissionsAsync();
+      if (status !== 'granted') {
+        setErrorMessage('Se requiere permiso para acceder al micrófono');
+        return;
+      }
+      
+      // Configurar la sesión de audio
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+        interruptionModeIOS: 1,
+        interruptionModeAndroid: 1,
+        shouldDuckAndroid: true,
+        playThroughEarpieceAndroid: false
+      });
+      
+      // Opciones de grabación
+      const recordingOptions = {
+        android: {
+          extension: '.m4a',
+          outputFormat: Audio.RECORDING_OPTION_ANDROID_OUTPUT_FORMAT_MPEG_4,
+          audioEncoder: Audio.RECORDING_OPTION_ANDROID_AUDIO_ENCODER_AAC,
+          sampleRate: 44100,
+          numberOfChannels: 1,
+          bitRate: 96000,
+        },
+        ios: {
+          extension: '.m4a',
+          outputFormat: Audio.RECORDING_OPTION_IOS_OUTPUT_FORMAT_MPEG4AAC,
+          audioQuality: Audio.RECORDING_OPTION_IOS_AUDIO_QUALITY_MEDIUM,
+          sampleRate: 44100,
+          numberOfChannels: 1,
+          bitRate: 96000,
+          linearPCMBitDepth: 16,
+          linearPCMIsBigEndian: false,
+          linearPCMIsFloat: false,
+        },
+      };
+      
+      // Crear nueva grabación
+      const { recording: newRecording } = await Audio.Recording.createAsync(recordingOptions);
+      recording.current = newRecording;
+      setIsRecording(true);
+      
+      // Crear un mensaje de transcripción en vivo
+      const liveMessage = {
+        text: "Escuchando...",
+        fromUser: true,
+        timestamp: new Date(),
+        isVoiceMessage: true,
+        isLiveTranscription: true
+      };
+      
+      // Guardar referencia al mensaje para actualizarlo
+      liveMessageRef.current = liveMessage;
+      await addMessage(liveMessage);
+      
+      // Iniciar temporizador
+      setRecordingTime(0);
+      timerRef.current = setInterval(() => {
+        setRecordingTime(prev => prev + 1);
+      }, 1000);
+      
+      // Iniciar intervalo para solicitar transcripciones parciales
+      transcriptionIntervalRef.current = setInterval(async () => {
+        try {
+          if (recording.current && recordingTime >= 1) {
+            // Crear una copia de la grabación actual
+            const tempRecording = recording.current;
+            
+            // Detener la grabación actual
+            await tempRecording.stopAndUnloadAsync();
+            const uri = tempRecording.getURI();
+            
+            // Iniciar una nueva grabación mientras procesamos
+            const { recording: newRecording } = await Audio.Recording.createAsync(recordingOptions);
+            recording.current = newRecording;
+            
+            // Procesar el fragmento de audio
+            await processLiveTranscription(uri);
+          }
+        } catch (err) {
+          console.error("Error en transcripción parcial:", err);
+        }
+      }, 3000); // Cada 3 segundos
+      
+    } catch (error) {
+      console.error('Error al iniciar la grabación:', error);
+      setErrorMessage(`Error al iniciar grabación: ${error.message}`);
+    }
+  };
+  
+  // Función para procesar la transcripción en vivo
+  const processLiveTranscription = async (audioUri) => {
+    try {
+      // Verificar que el archivo existe
+      const fileInfo = await FileSystem.getInfoAsync(audioUri);
+      if (!fileInfo.exists) {
+        console.log("Archivo de audio no encontrado");
+        return;
+      }
+      
+      // Leer el archivo como base64
+      const base64Audio = await FileSystem.readAsStringAsync(audioUri, {
+        encoding: FileSystem.EncodingType.Base64
+      });
+      
+      // Enviar a la API de reconocimiento de voz (no a la API de chat)
+      const speechResponse = await fetch(CHAT_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          audioBase64: base64Audio,
+          mimeType: 'audio/m4a',
+          partial: true
+        }),
+        timeout: 5000,
+      });
+      
+      // Eliminar archivo temporal
+      try {
+        await FileSystem.deleteAsync(audioUri);
+      } catch (e) {
+        console.log("No se pudo eliminar archivo temporal", e);
+      }
+      
+      if (!speechResponse.ok) {
+        console.log(`Error en transcripción: ${speechResponse.status}`);
+        return;
+      }
+      
+      const speechData = await speechResponse.json();
+      const partialText = speechData.text || '';
+      
+      if (partialText.trim()) {
+        // Actualizar la transcripción acumulada
+        setLiveTranscript(prev => {
+          const newText = prev ? `${prev} ${partialText}` : partialText;
+          
+          // Actualizar el mensaje en el chat
+          if (liveMessageRef.current) {
+            setMessages(prevMessages => 
+              prevMessages.map(msg => 
+                msg === liveMessageRef.current ? 
+                  { ...msg, text: newText } : 
+                  msg
+              )
+            );
+          }
+          
+          return newText;
+        });
+      }
+    } catch (error) {
+      console.error('Error en transcripción en vivo:', error);
+    }
+  };
+
+  // Función para detener la grabación
+  const stopRecording = async () => {
+    try {
+      console.log("Deteniendo grabación...");
+      
+      // Detener intervalos de transcripción
+      if (transcriptionIntervalRef.current) {
+        clearInterval(transcriptionIntervalRef.current);
+        transcriptionIntervalRef.current = null;
+      }
+      
+      if (!recording.current) {
+        console.log("No hay grabación activa");
+        return;
+      }
+      
+      // Detener temporizador
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      
+      // Detener la grabación
+      await recording.current.stopAndUnloadAsync();
+      const uri = recording.current.getURI();
+      
+      // Limpiar estado
+      setIsRecording(false);
+      recording.current = null;
+      
+      // Si tenemos transcripción en vivo, usarla directamente
+      if (liveTranscript.trim()) {
+        // Finalizar el mensaje de transcripción en vivo
+        setMessages(prevMessages => 
+          prevMessages.map(msg => 
+            msg.isLiveTranscription ? 
+              { ...msg, isLiveTranscription: false } : 
+              msg
+          )
+        );
+        
+        // Enviar al chat para obtener respuesta
+        await sendMessage(liveTranscript);
+        
+        // Limpiar
+        setLiveTranscript('');
+        liveMessageRef.current = null;
+      }
+      // Si no hay transcripción pero tenemos URI, procesar normalmente
+      else if (uri) {
+        // Eliminar cualquier mensaje temporal de transcripción
+        if (liveMessageRef.current) {
+          setMessages(prevMessages => 
+            prevMessages.filter(msg => !msg.isLiveTranscription)
+          );
+          liveMessageRef.current = null;
+        }
+        
+        // Procesar el audio completo
+        await processAudioMessage(uri);
+      } else {
+        setErrorMessage("No se pudo obtener el audio grabado");
+      }
+      
+    } catch (error) {
+      console.error('Error al detener la grabación:', error);
+      setErrorMessage(`Error al procesar audio: ${error.message}`);
+      setIsRecording(false);
+      
+      // Limpiar recursos
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      if (transcriptionIntervalRef.current) {
+        clearInterval(transcriptionIntervalRef.current);
+        transcriptionIntervalRef.current = null;
+      }
+      recording.current = null;
+      liveMessageRef.current = null;
+    }
+  };
+  
+  // Procesar audio completo
+  const processAudioMessage = async (audioUri) => {
+    try {
+      setIsLoading(true);
+      setIsProcessingAudio(true);
+      setErrorMessage('');
+      
+      // Verificar archivo
+      const fileInfo = await FileSystem.getInfoAsync(audioUri);
+      if (!fileInfo.exists) {
+        throw new Error("No se encontró el archivo de audio grabado");
+      }
+      
+      // Mensaje de procesando
+      const processingMessage = {
+        text: "Procesando tu mensaje de voz...",
+        fromUser: false,
+        timestamp: new Date(),
+        isProcessing: true
+      };
+      
+      await addMessage(processingMessage);
+      
+      // Leer como base64
+      const base64Audio = await FileSystem.readAsStringAsync(audioUri, {
+        encoding: FileSystem.EncodingType.Base64
+      });
+      
+      // Enviar a API de reconocimiento de voz (no a la API de chat)
+      let speechResponse;
+      try {
+        speechResponse = await fetch(CHAT_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            audioBase64: base64Audio,
+            mimeType: 'audio/m4a'
+          }),
+          timeout: 15000,
+        });
+      } catch (fetchError) {
+        console.error("Error de conexión:", fetchError);
+        throw new Error("No se pudo conectar con el servidor. Verifica tu conexión a internet.");
+      }
+      
+      // Eliminar archivo temporal
+      try {
+        await FileSystem.deleteAsync(audioUri);
+      } catch (deleteError) {
+        console.log("No se pudo eliminar archivo temporal:", deleteError);
+      }
+      
+      // Manejar errores
+      if (!speechResponse.ok) {
+        const statusCode = speechResponse.status;
+        
+        if (statusCode === 503) {
+          throw new Error("El servicio de reconocimiento de voz está temporalmente no disponible. Inténtalo más tarde.");
+        } else if (statusCode === 429) {
+          throw new Error("Demasiadas solicitudes. Por favor, espera un momento antes de intentar nuevamente.");
+        } else if (statusCode >= 500) {
+          throw new Error("Error en el servidor. El servicio de reconocimiento de voz está experimentando problemas.");
+        } else if (statusCode === 413) {
+          throw new Error("El audio es demasiado largo. Intenta con un mensaje más corto.");
+        } else {
+          throw new Error(`Error en reconocimiento de voz: ${statusCode}`);
+        }
+      }
+      
+      // Procesar respuesta
+      const speechData = await speechResponse.json();
+      const recognizedText = speechData.text;
+      
+      if (!recognizedText || recognizedText.trim() === '') {
+        throw new Error("No se pudo reconocer ningún texto en el audio. Intenta hablar más claro o en un ambiente con menos ruido.");
+      }
+      
+      // Eliminar mensaje de procesamiento
+      setMessages(prevMessages => 
+        prevMessages.filter(msg => msg !== processingMessage)
+      );
+      
+      console.log("Texto reconocido:", recognizedText);
+      
+      // Crear mensaje del usuario con el texto reconocido
+      const userMessage = {
+        text: recognizedText,
+        fromUser: true,
+        timestamp: new Date(),
+        isVoiceMessage: true
+      };
+      
+      await addMessage(userMessage);
+      
+      // Enviar al chat para obtener respuesta
+      await sendMessage(recognizedText);
+      
+    } catch (error) {
+      console.error('Error al procesar audio:', error);
+      
+      // Mensaje de error amigable
+      let errorMsg = error.message;
+      if (error.message.includes("500")) {
+        errorMsg = "Error en el servidor. El servicio de procesamiento de voz podría estar temporalmente no disponible.";
+      } else if (error.message.includes("503")) {
+        errorMsg = "El servicio de reconocimiento de voz no está disponible en este momento. Por favor, intenta más tarde o usa el chat de texto.";
+      } else if (error.message.includes("timeout")) {
+        errorMsg = "La solicitud ha tardado demasiado tiempo. Por favor, intenta con un mensaje más corto.";
+      } else if (error.message.includes("No se pudo conectar")) {
+        errorMsg = "No se pudo conectar con el servidor. Verifica tu conexión a internet.";
+      }
+      
+      setErrorMessage(`Error: ${errorMsg}`);
+      
+      const errorMessage = {
+        text: "Lo siento, ocurrió un error al procesar tu mensaje de voz. " + errorMsg,
+        fromUser: false,
+        timestamp: new Date(),
+        isError: true
+      };
+      
+      await addMessage(errorMessage);
+    } finally {
+      setIsLoading(false);
+      setIsProcessingAudio(false);
+    }
+  };
+  // Formato para el tiempo de grabación
+  const formatRecordingTime = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
   // Desplazamiento automático hacia abajo cuando hay nuevos mensajes
@@ -151,6 +551,28 @@ const PantallaPrincipal = () => {
     }
   }, [messages]);
 
+  // Limpiar temporizador y grabación al desmontar el componente
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+      
+      if (transcriptionIntervalRef.current) {
+        clearInterval(transcriptionIntervalRef.current);
+      }
+      
+      // Detener cualquier grabación activa
+      if (recording.current) {
+        try {
+          recording.current.stopAndUnloadAsync();
+        } catch (error) {
+          console.error("Error al limpiar grabación:", error);
+        }
+      }
+    };
+  }, []);
+
   // Formatear la hora del mensaje
   const formatTime = (date) => {
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -161,6 +583,8 @@ const PantallaPrincipal = () => {
     const isUser = item.fromUser;
     const isError = item.isError;
     const isFirst = index === 0;
+    const isVoiceMessage = item.isVoiceMessage;
+    const isLiveTranscription = item.isLiveTranscription;
 
     return (
       <Animated.View
@@ -193,6 +617,7 @@ const PantallaPrincipal = () => {
               ? styles.errorBubble
               : styles.botBubble,
             isFirst && !isUser && styles.welcomeBubble,
+            isLiveTranscription && styles.liveTranscriptionBubble
           ]}
         >
           {isFirst && !isUser && (
@@ -206,7 +631,29 @@ const PantallaPrincipal = () => {
             ]}
           >
             {item.text}
+            {isLiveTranscription && (
+              <Text style={styles.blinkingCursor}>|</Text>
+            )}
           </Text>
+
+          {isVoiceMessage && (
+            <View style={styles.voiceMessageIndicator}>
+              <Ionicons 
+                name="mic" 
+                size={12} 
+                color={isUser ? "white" : "#6B8BFF"} 
+                style={{marginRight: 4}}
+              />
+              <Text 
+                style={[
+                  styles.voiceMessageText,
+                  isUser ? styles.lightText : {color: "#6B8BFF"}
+                ]}
+              >
+                {isLiveTranscription ? "Transcribiendo..." : "Mensaje de voz"}
+              </Text>
+            </View>
+          )}
 
           {!isUser && item.metadata && item.metadata.emocion && (
             <View
@@ -314,6 +761,39 @@ const PantallaPrincipal = () => {
     );
   };
 
+  // Mostrar mensaje de error si existe
+  const renderErrorMessage = () => {
+    if (!errorMessage) return null;
+
+    return (
+      <Animated.View 
+        style={styles.errorContainer} 
+        entering={FadeIn.duration(300)}
+      >
+        <Ionicons name="alert-circle" size={18} color="#FF5C8A" />
+        <Text style={styles.errorText}>{errorMessage}</Text>
+        <TouchableOpacity onPress={() => setErrorMessage('')}>
+          <Ionicons name="close-circle" size={18} color="#FF5C8A" />
+        </TouchableOpacity>
+      </Animated.View>
+    );
+  };
+
+  // Mostrar mensaje de procesamiento de audio
+  const renderProcessingAudio = () => {
+    if (!isProcessingAudio) return null;
+
+    return (
+      <Animated.View 
+        style={styles.processingContainer} 
+        entering={FadeIn.duration(300)}
+      >
+        <ActivityIndicator size="small" color="#6B8BFF" style={{marginRight: 8}} />
+        <Text style={styles.processingText}>Procesando mensaje de voz...</Text>
+      </Animated.View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.safeContainer}>
       <StatusBar barStyle="light-content" backgroundColor="#6B8BFF" />
@@ -323,7 +803,7 @@ const PantallaPrincipal = () => {
         <Animated.View style={styles.header} entering={FadeIn.duration(400)}>
           <View style={styles.headerLeftContent}>
             <View style={styles.headerIconContainer}>
-              <Ionicons name="brain" size={24} color="white" />
+              <Ionicons name="analytics-outline" size={24} color="white" />
             </View>
             <View>
               <Text style={styles.headerText}>Asistente Psicológico</Text>
@@ -333,16 +813,49 @@ const PantallaPrincipal = () => {
             </View>
           </View>
 
-          <TouchableOpacity
-            style={styles.newChatButton}
-            onPress={() => {
-              // Borrar todos los mensajes y reiniciar la conversación
-              clearMessages();
-            }}
-          >
-            <Ionicons name="refresh-outline" size={18} color="white" />
-          </TouchableOpacity>
+          <View style={styles.headerRightContent}>
+            <TouchableOpacity
+              style={[styles.voiceModeButton, isVoiceModeActive && styles.voiceModeActive]}
+              onPress={() => {
+                const newMode = !isVoiceModeActive;
+                setIsVoiceModeActive(newMode);
+                
+                // Mostrar mensaje informativo al cambiar de modo
+                if (newMode) {
+                  setErrorMessage("Modo de voz activado. Pulsa el botón para grabar un mensaje.");
+                } else {
+                  setErrorMessage("Modo de texto activado.");
+                }
+                
+                // Auto-ocultar el mensaje después de 3 segundos
+                setTimeout(() => {
+                  setErrorMessage("");
+                }, 3000);
+              }}
+            >
+              <Ionicons 
+                name={isVoiceModeActive ? "chatbubble-outline" : "mic-outline"} 
+                size={20} 
+                color="white" 
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.newChatButton}
+              onPress={() => {
+                clearMessages();
+              }}
+            >
+              <Ionicons name="refresh-outline" size={18} color="white" />
+            </TouchableOpacity>
+          </View>
         </Animated.View>
+
+        {/* Error message */}
+        {renderErrorMessage()}
+
+        {/* Processing audio message */}
+        {renderProcessingAudio()}
 
         {/* Loader mientras se cargan mensajes */}
         {isLoadingMessages ? (
@@ -374,47 +887,81 @@ const PantallaPrincipal = () => {
           </>
         )}
 
-        {/* Message Input */}
+        {/* Input Section - Text or Voice */}
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 60}
         >
-          <Animated.View
-            style={styles.inputContainer}
-            entering={FadeInUp.duration(500)}
-          >
-            <TextInput
-              style={styles.input}
-              placeholder="Escribe tu mensaje aquí..."
-              value={input}
-              onChangeText={setInput}
-              editable={!isLoading && !isLoadingMessages}
-              multiline
-              placeholderTextColor="#8F9BB3"
-            />
-            <TouchableOpacity
-              style={[
-                styles.sendButton,
-                (!input.trim() || isLoading || isLoadingMessages) &&
-                  styles.disabledButton,
-              ]}
-              onPress={() => input.trim() && sendMessage(input)}
-              disabled={!input.trim() || isLoading || isLoadingMessages}
+          {isVoiceModeActive ? (
+            <Animated.View
+              style={styles.voiceInputContainer}
+              entering={FadeInUp.duration(500)}
             >
-              {isLoading ? (
-                <ActivityIndicator size="small" color="white" />
-              ) : (
-                <Ionicons name="paper-plane" size={20} color="white" />
+              {isRecording && (
+                <View style={styles.recordingInfo}>
+                  <View style={styles.recordingBadge}>
+                    <Text style={styles.recordingBadgeText}>REC</Text>
+                  </View>
+                  <Text style={styles.recordingTime}>
+                    {formatRecordingTime(recordingTime)}
+                  </Text>
+                </View>
               )}
-            </TouchableOpacity>
-          </Animated.View>
+
+              <TouchableOpacity
+                style={[
+                  styles.recordButton,
+                  isRecording ? styles.recordingButton : styles.notRecordingButton,
+                  (isLoading || isProcessingAudio) && styles.disabledButton
+                ]}
+                onPress={isRecording ? stopRecording : startRecording}
+                disabled={isLoading || isProcessingAudio}
+              >
+                <Ionicons 
+                  name={isRecording ? "stop" : "mic"} 
+                  size={24} 
+                  color="white" 
+                />
+              </TouchableOpacity>
+            </Animated.View>
+          ) : (
+            <Animated.View
+              style={styles.inputContainer}
+              entering={FadeInUp.duration(500)}
+            >
+              <TextInput
+                style={styles.input}
+                placeholder="Escribe tu mensaje aquí..."
+                value={input}
+                onChangeText={setInput}
+                editable={!isLoading && !isLoadingMessages}
+                multiline
+                placeholderTextColor="#8F9BB3"
+              />
+              <TouchableOpacity
+                style={[
+                  styles.sendButton,
+                  (!input.trim() || isLoading || isLoadingMessages) &&
+                    styles.disabledButton,
+                ]}
+                onPress={() => input.trim() && sendMessage(input)}
+                disabled={!input.trim() || isLoading || isLoadingMessages}
+              >
+                {isLoading ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : (
+                  <Ionicons name="paper-plane" size={20} color="white" />
+                )}
+              </TouchableOpacity>
+            </Animated.View>
+          )}
         </KeyboardAvoidingView>
       </View>
     </SafeAreaView>
   );
 };
 
-// Mantén los estilos originales y añade nuevos estilos para el loader central
+// Estilos
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
@@ -440,6 +987,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
+  headerRightContent: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   headerIconContainer: {
     width: 42,
     height: 42,
@@ -458,6 +1009,18 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.8)",
     fontSize: 12,
   },
+  voiceModeButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 8,
+  },
+  voiceModeActive: {
+    backgroundColor: "rgba(255,255,255,0.4)",
+  },
   newChatButton: {
     width: 40,
     height: 40,
@@ -465,6 +1028,35 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.2)",
     alignItems: "center",
     justifyContent: "center",
+  },
+  errorContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFE8EF",
+    margin: 10,
+    marginTop: 0,
+    padding: 10,
+    borderRadius: 8,
+  },
+  errorText: {
+    color: "#FF5C8A",
+    fontSize: 14,
+    flex: 1,
+    marginHorizontal: 8,
+  },
+  processingContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#E6EFFF",
+    margin: 10,
+    marginTop: 0,
+    padding: 10,
+    borderRadius: 8,
+    justifyContent: "center",
+  },
+  processingText: {
+    color: "#6B8BFF",
+    fontSize: 14,
   },
   messagesList: {
     flex: 1,
@@ -534,6 +1126,12 @@ const styles = StyleSheet.create({
     backgroundColor: "#FF5C8A",
     borderBottomLeftRadius: 4,
   },
+  liveTranscriptionBubble: {
+    backgroundColor: "#8BA7FF",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.3)",
+    borderBottomRightRadius: 4,
+  },
   messageText: {
     fontSize: 15,
     lineHeight: 22,
@@ -543,6 +1141,19 @@ const styles = StyleSheet.create({
   },
   darkText: {
     color: "#2E3A59",
+  },
+  blinkingCursor: {
+    opacity: 0.7,
+    fontWeight: "bold",
+  },
+  voiceMessageIndicator: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  voiceMessageText: {
+    fontSize: 10,
+    fontWeight: "500",
   },
   timeText: {
     fontSize: 11,
@@ -624,6 +1235,57 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  voiceInputContainer: {
+    flexDirection: "row",
+    padding: 16,
+    backgroundColor: "white",
+    borderTopWidth: 1,
+    borderTopColor: "#e5e5e5",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  recordButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    justifyContent: "center",
+    alignItems: "center",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  recordingButton: {
+    backgroundColor: "#FF5C8A",
+  },
+  notRecordingButton: {
+    backgroundColor: "#6B8BFF",
+  },
+  recordingInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#f7f9fc",
+    padding: 8,
+    borderRadius: 16,
+    marginRight: 16,
+  },
+  recordingBadge: {
+    backgroundColor: "#FF5C8A",
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    marginRight: 8,
+  },
+  recordingBadgeText: {
+    color: "white",
+    fontSize: 12,
+    fontWeight: "bold",
+  },
+  recordingTime: {
+    fontSize: 16,
+    color: "#2E3A59",
+    fontWeight: "500",
+  },
   disabledButton: {
     opacity: 0.5,
   },
@@ -657,7 +1319,6 @@ const styles = StyleSheet.create({
     color: "#6B8BFF",
     fontSize: 13,
   },
-  // Nuevos estilos para el loader central
   centerLoader: {
     flex: 1,
     justifyContent: "center",
