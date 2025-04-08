@@ -5,6 +5,7 @@ import PantallaPrincipal from "./components/PantallaPrincipal";
 import Perfil from "./components/Perfil";
 import Actividades from "./components/Actividades";
 import { View, Text, Animated } from "react-native";
+import Comunidad from "./components/comunidad";
 
 const Tab = createBottomTabNavigator();
 
@@ -33,6 +34,7 @@ export default function InicioTabs() {
           if (route.name === "Inicio") iconName = "home";
           else if (route.name === "Actividades")
             iconName = "add-circle-outline";
+          else if (route.name === "Comunidad") iconName = "people";
           else if (route.name === "Perfil") iconName = "person";
           return (
             <TabBarIcon iconName={iconName} color={color} focused={focused} />
@@ -66,6 +68,11 @@ export default function InicioTabs() {
       <Tab.Screen
         name="Actividades"
         component={Actividades}
+        options={{ headerShown: false }}
+      />
+      <Tab.Screen
+        name="Comunidad"
+        component={Comunidad}
         options={{ headerShown: false }}
       />
       <Tab.Screen

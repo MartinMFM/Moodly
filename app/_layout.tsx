@@ -27,6 +27,7 @@ export default function RootLayout() {
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="register" options={{ headerShown: false }} />
         <Stack.Screen name="inicio" options={{ headerShown: false }} />
+        <Stack.Screen name="comunidad" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>
   );

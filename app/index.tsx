@@ -1,21 +1,26 @@
 import { useEffect } from "react";
 import { useRouter } from "expo-router";
-import { 
-  Image, 
-  SafeAreaView, 
-  Text, 
-  TouchableOpacity, 
-  View, 
+import {
+  Image,
+  SafeAreaView,
+  Text,
+  TouchableOpacity,
+  View,
   StyleSheet,
   StatusBar,
-  Dimensions
+  Dimensions,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, SlideInUp } from "react-native-reanimated";
 import { supabase } from "./utils/supabase";
-import { useFonts, Poppins_700Bold, Poppins_500Medium, Poppins_400Regular } from '@expo-google-fonts/poppins';
+import {
+  useFonts,
+  Poppins_700Bold,
+  Poppins_500Medium,
+  Poppins_400Regular,
+} from "@expo-google-fonts/poppins";
 
-const { width, height } = Dimensions.get('window');
+const { width, height } = Dimensions.get("window");
 
 export default function Index() {
   const router = useRouter();
@@ -65,18 +70,18 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#6B8BFF" />
-      
+
       <LinearGradient
-        colors={['#8489E8', '#6B8BFF']}
+        colors={["#8489E8", "#6B8BFF"]}
         style={styles.gradientBackground}
       >
         {/* Contenedor principal con animaciones */}
-        <Animated.View 
+        <Animated.View
           style={styles.contentContainer}
           entering={FadeIn.duration(800)}
         >
           {/* Logo y título */}
-          <Animated.View 
+          <Animated.View
             style={styles.logoContainer}
             entering={SlideInUp.delay(300).springify()}
           >
@@ -89,24 +94,24 @@ export default function Index() {
           </Animated.View>
 
           {/* Tarjeta inferior */}
-          <Animated.View 
+          <Animated.View
             style={styles.cardContainer}
             entering={SlideInUp.delay(500).springify()}
           >
             <View style={styles.card}>
               <Text style={styles.welcomeTitle}>¡Te damos la bienvenida!</Text>
               <Text style={styles.welcomeText}>
-                Comienza tu viaje hacia un mejor bienestar emocional con 
+                Comienza tu viaje hacia un mejor bienestar emocional con
                 técnicas de meditación, ejercicios de respiración y más.
               </Text>
-              
+
               {/* Botones */}
               <TouchableOpacity
                 onPress={() => router.push("/register")}
                 style={styles.primaryButton}
               >
                 <LinearGradient
-                  colors={['#8489E8', '#6B8BFF']}
+                  colors={["#8489E8", "#6B8BFF"]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={styles.buttonGradient}
@@ -115,18 +120,19 @@ export default function Index() {
                 </LinearGradient>
               </TouchableOpacity>
 
-              <TouchableOpacity 
+              <TouchableOpacity
                 onPress={() => router.push("/login")}
                 style={styles.secondaryButton}
               >
                 <Text style={styles.secondaryButtonText}>
-                  ¿Ya tienes una cuenta? <Text style={styles.boldText}>Inicia sesión</Text>
+                  ¿Ya tienes una cuenta?{" "}
+                  <Text style={styles.boldText}>Inicia sesión</Text>
                 </Text>
               </TouchableOpacity>
             </View>
           </Animated.View>
         </Animated.View>
-        
+
         {/* Círculos decorativos */}
         <View style={[styles.decorCircle, styles.circle1]} />
         <View style={[styles.decorCircle, styles.circle2]} />
@@ -147,7 +153,7 @@ const styles = StyleSheet.create({
   gradientBackground: {
     flex: 1,
     justifyContent: "space-between",
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   contentContainer: {
     flex: 1,
@@ -155,7 +161,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingTop: height * 0.12,
     paddingBottom: 0,
-    position: 'relative',
+    position: "relative",
     zIndex: 2,
   },
   logoContainer: {
@@ -171,19 +177,19 @@ const styles = StyleSheet.create({
   appTitle: {
     fontSize: 32,
     fontWeight: "700",
-    fontFamily: 'Poppins_700Bold',
+    fontFamily: "Poppins_700Bold",
     color: "#FFFFFF",
     marginBottom: 4,
   },
   appSubtitle: {
     fontSize: 16,
-    fontFamily: 'Poppins_400Regular',
+    fontFamily: "Poppins_400Regular",
     color: "rgba(255,255,255,0.9)",
     marginBottom: 10,
   },
   cardContainer: {
-    width: '100%',
-    justifyContent: 'flex-end',
+    width: "100%",
+    justifyContent: "flex-end",
   },
   card: {
     backgroundColor: "#FFFFFF",
@@ -192,7 +198,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     paddingTop: 35,
     paddingBottom: 40,
-    width: '100%',
+    width: "100%",
     shadowColor: "#000",
     shadowOffset: {
       width: 0,
@@ -205,7 +211,7 @@ const styles = StyleSheet.create({
   welcomeTitle: {
     fontSize: 24,
     fontWeight: "700",
-    fontFamily: 'Poppins_700Bold',
+    fontFamily: "Poppins_700Bold",
     color: "#2E3A59",
     marginBottom: 16,
     textAlign: "center",
@@ -213,7 +219,7 @@ const styles = StyleSheet.create({
   welcomeText: {
     fontSize: 16,
     lineHeight: 24,
-    fontFamily: 'Poppins_400Regular',
+    fontFamily: "Poppins_400Regular",
     color: "#8F9BB3",
     marginBottom: 30,
     textAlign: "center",
@@ -221,7 +227,7 @@ const styles = StyleSheet.create({
   primaryButton: {
     borderRadius: 16,
     marginBottom: 20,
-    overflow: 'hidden',
+    overflow: "hidden",
     elevation: 3,
     shadowColor: "#6B8BFF",
     shadowOffset: {
@@ -240,7 +246,7 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 18,
     fontWeight: "600",
-    fontFamily: 'Poppins_500Medium',
+    fontFamily: "Poppins_500Medium",
   },
   secondaryButton: {
     alignItems: "center",
@@ -248,19 +254,19 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: {
     fontSize: 16,
-    fontFamily: 'Poppins_400Regular',
+    fontFamily: "Poppins_400Regular",
     color: "#2E3A59",
   },
   boldText: {
     fontWeight: "600",
-    fontFamily: 'Poppins_500Medium',
+    fontFamily: "Poppins_500Medium",
     color: "#6B8BFF",
   },
   // Círculos decorativos para el fondo
   decorCircle: {
-    position: 'absolute',
+    position: "absolute",
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: "rgba(255,255,255,0.15)",
   },
   circle1: {
     width: width * 0.8,
