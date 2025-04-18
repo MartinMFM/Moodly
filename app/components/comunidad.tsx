@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
@@ -17,25 +17,18 @@ import {
   Platform,
   TouchableWithoutFeedback,
   Keyboard,
+  ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, {
-  FadeIn,
-  SlideInDown,
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useCommunity } from "./comunidad/hooks/useCommunity";
 
-const { width, height } = Dimensions.get("window");
-
-const Comunidad = () => {
+const Comunidad = ({ user }) => {
+  console.log("User object:", user);
   // Estados
   const [activeTab, setActiveTab] = useState("posts");
   const [showComments, setShowComments] = useState(false);
-  const [selectedPost, setSelectedPost] = useState(null);
-  const [showNewChatModal, setShowNewChatModal] = useState(false);
   const [showNewGroupModal, setShowNewGroupModal] = useState(false);
   const [showAddFriendsModal, setShowAddFriendsModal] = useState(false);
   const [showNewPostModal, setShowNewPostModal] = useState(false);
@@ -44,166 +37,116 @@ const Comunidad = () => {
   const [groupName, setGroupName] = useState("");
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
-
-  // Animaciones
-  const modalScale = useSharedValue(0.9);
-  const modalOpacity = useSharedValue(0);
-
-  const modalAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: modalScale.value }],
-    opacity: modalOpacity.value,
-  }));
-
-  const openModal = () => {
-    modalScale.value = withSpring(1, { damping: 15 });
-    modalOpacity.value = withTiming(1, { duration: 200 });
-  };
-
-  const closeModal = () => {
-    modalScale.value = withTiming(0.9);
-    modalOpacity.value = withTiming(0);
-  };
-
-  // Datos de prueba
-  const currentUser = {
-    id: "user0",
-    name: "Tú",
-    avatar: "https://randomuser.me/api/portraits/women/65.jpg",
-    online: true,
-  };
-
-  const usersData = [
-    {
-      id: "user1",
-      name: "Ana Martínez",
-      avatar: "https://randomuser.me/api/portraits/women/44.jpg",
-      online: true,
-    },
-    {
-      id: "user2",
-      name: "Carlos Ruiz",
-      avatar: "https://randomuser.me/api/portraits/men/32.jpg",
-      online: false,
-    },
-    {
-      id: "user3",
-      name: "Sofía Vargas",
-      avatar: "https://randomuser.me/api/portraits/women/12.jpg",
-      online: true,
-    },
-    {
-      id: "user4",
-      name: "David López",
-      avatar: "https://randomuser.me/api/portraits/men/65.jpg",
-      online: true,
-    },
-    {
-      id: "user5",
-      name: "Elena Castro",
-      avatar: "https://randomuser.me/api/portraits/women/63.jpg",
-      online: false,
-    },
-    {
-      id: "group1",
-      name: "Grupo de Apoyo",
-      avatar: "https://randomuser.me/api/portraits/lego/5.jpg",
-      isGroup: true,
-      members: 8,
-    },
-  ];
-
-  const postsData = [
-    {
-      id: "post1",
-      user: usersData[0],
-      content:
-        "Hoy completé mi rutina de meditación por 7 días seguidos. ¡Me siento genial! 😊",
-      likes: 24,
-      comments: [
-        {
-          id: "comment1",
-          user: usersData[3],
-          text: "¡Felicidades Ana! Es un gran logro 👏",
-          time: "1h",
-          likes: 3,
-        },
-        {
-          id: "comment2",
-          user: usersData[2],
-          text: "Genial! yo también estoy intentando meditar mas seguido",
-          time: "45m",
-          likes: 0,
-        },
-      ],
-      time: "2h",
-    },
-    {
-      id: "post2",
-      user: usersData[1],
-      content:
-        "Alguien más ha probado la técnica de respiración 4-7-8? Me ayudó mucho con la ansiedad esta semana.",
-      likes: 18,
-      comments: [
-        {
-          id: "comment3",
-          user: currentUser,
-          text: "Sí, a mí también me funciona muy bien en momentos de estrés",
-          time: "30m",
-          likes: 2,
-        },
-      ],
-      time: "5h",
-    },
-    {
-      id: "post3",
-      user: usersData[2],
-      content:
-        "Comparto este artículo interesante sobre manejo del estrés: https://medlineplus.gov/spanish/ency/article/001942.htm",
-      likes: 12,
-      comments: [],
-      time: "1d",
-    },
-  ];
-
-  const chatsData = [
-    {
-      id: "chat1",
-      user: usersData[5], // Grupo
-      lastMessage: "Luisa: Hola a todos! ¿Cómo están hoy?",
-      time: "11:30 AM",
-      unread: 3,
-    },
-    {
-      id: "chat2",
-      user: usersData[3],
-      lastMessage: "Gracias por el consejo!",
-      time: "Ayer",
-      unread: 0,
-    },
-  ];
-
-  const suggestedUsers = [
-    {
-      id: "user6",
-      name: "Javier Mora",
-      avatar: "https://randomuser.me/api/portraits/men/87.jpg",
-      mutualFriends: 2,
-    },
-    {
-      id: "user7",
-      name: "María González",
-      avatar: "https://randomuser.me/api/portraits/women/33.jpg",
-      mutualFriends: 5,
-    },
-  ];
-
-  // Funciones
-  const toggleUserSelection = (userId) => {
-    setSelectedUsers((prev) =>
-      prev.includes(userId)
-        ? prev.filter((id) => id !== userId)
-        : [...prev, userId]
+  const [selectedPost, setSelectedPost] = useState(null);
+  const [postComments, setPostComments] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [commentCounts, setCommentCounts] = useState({});
+  // Hook para manejar la comunidad
+  const {
+    posts,
+    loading,
+    error,
+    addPost,
+    addComment,
+    likePost,
+    fetchPosts,
+    fetchComments,
+    fetchCommentCounts,
+  } = useCommunity();
+  // Función para obtener el avatar del usuario
+  const getUserAvatar = useCallback(() => {
+    // Verifica si el usuario actual tiene posts con avatar
+    const userPost = posts?.find(
+      (post) => post.user_id === user.id && post.user?.avatar_url
     );
+
+    // Si se encuentra un post con avatar, úsalo
+    if (userPost && userPost.user.avatar_url) {
+      return userPost.user.avatar_url;
+    }
+
+    // Si no se encuentra, usa el avatar predeterminado
+    return "https://i.imgur.com/mCHMpLT.png";
+  }, [posts]);
+
+  // Cargar posts al montar el componente y al refrescar
+  const loadPosts = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchPosts();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchPosts]);
+
+  // Cargar comentarios de un post específico
+  const loadPostComments = useCallback(
+    async (postId) => {
+      try {
+        const comments = await fetchComments(postId);
+        setPostComments(comments);
+      } catch (err) {
+        Alert.alert("Error", "No se pudieron cargar los comentarios");
+      }
+    },
+    [fetchComments]
+  );
+
+  // Efectos
+  useEffect(() => {
+    loadPosts();
+  }, []);
+
+  useEffect(() => {
+    if (selectedPost) {
+      loadPostComments(selectedPost.id);
+    }
+  }, [selectedPost]);
+
+  useEffect(() => {
+    const loadCommentCounts = async () => {
+      if (posts && posts.length > 0) {
+        const counts = await fetchCommentCounts();
+        setCommentCounts(counts);
+      }
+    };
+
+    loadCommentCounts();
+  }, [posts]);
+
+  // Funciones de interacción
+  const handleCreatePost = async () => {
+    if (!newPostText.trim()) return;
+
+    try {
+      await addPost(newPostText, user.id);
+      setShowNewPostModal(false);
+      setNewPostText("");
+      await loadPosts();
+    } catch (error) {
+      Alert.alert("Error", "No se pudo crear la publicación");
+    }
+  };
+
+  const handleAddComment = async () => {
+    if (!newComment.trim() || !selectedPost) return;
+
+    try {
+      await addComment(selectedPost.id, newComment, user.id);
+      setNewComment("");
+      await loadPostComments(selectedPost.id);
+    } catch (error) {
+      Alert.alert("Error", "No se pudo agregar el comentario");
+    }
+  };
+
+  const handleLikePost = async (postId) => {
+    try {
+      await likePost(postId, user.id);
+      await loadPosts();
+    } catch (error) {
+      Alert.alert("Error", "No se pudo dar like al post");
+    }
   };
 
   const handleCreateGroup = () => {
@@ -215,12 +158,9 @@ const Comunidad = () => {
       return;
     }
 
-    const members = usersData.filter((user) => selectedUsers.includes(user.id));
     Alert.alert(
       "Grupo creado",
-      `"${groupName}" creado con ${members.length} miembros:\n${members
-        .map((m) => m.name)
-        .join(", ")}`
+      `"${groupName}" creado con ${selectedUsers.length} miembros`
     );
 
     setShowNewGroupModal(false);
@@ -228,174 +168,137 @@ const Comunidad = () => {
     setSelectedUsers([]);
   };
 
-  const handleAddComment = () => {
-    if (!newComment.trim()) return;
-
-    const newCommentObj = {
-      id: `comment${Date.now()}`,
-      user: currentUser,
-      text: newComment,
-      time: "Ahora",
-      likes: 0,
-    };
-
-    setSelectedPost((prev) => ({
-      ...prev,
-      comments: [...prev.comments, newCommentObj],
-    }));
-
-    setNewComment("");
-  };
-
-  const handleCreatePost = () => {
-    if (!newPostText.trim()) return;
-
-    const newPost = {
-      id: `post${Date.now()}`,
-      user: currentUser,
-      content: newPostText,
-      likes: 0,
-      comments: [],
-      time: "Ahora",
-    };
-
-    // En una app real, aquí enviarías el post al backend
-    setShowNewPostModal(false);
-    setNewPostText("");
-    Alert.alert(
-      "Publicación creada",
-      "Tu post se ha compartido con la comunidad"
+  const toggleUserSelection = (userId) => {
+    setSelectedUsers((prev) =>
+      prev.includes(userId)
+        ? prev.filter((id) => id !== userId)
+        : [...prev, userId]
     );
   };
 
   // Componentes de renderizado
-  const renderPost = ({ item }) => (
-    <Animated.View style={styles.postCard} entering={FadeIn.duration(500)}>
-      <View style={styles.postHeader}>
-        <Image source={{ uri: item.user.avatar }} style={styles.avatar} />
-        <View style={styles.postUserInfo}>
-          <Text style={styles.userName}>{item.user.name}</Text>
-          <View style={styles.moodTimeContainer}>
-            <Ionicons name="time-outline" size={14} color="#8F9BB3" />
-            <Text style={styles.postTime}>{item.time}</Text>
+  const renderPost = useCallback(
+    ({ item }) => (
+      <Animated.View style={styles.postCard} entering={FadeIn.duration(500)}>
+        <View style={styles.postHeader}>
+          <Image
+            source={{
+              uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+            }}
+            style={styles.avatar}
+          />
+          <View style={styles.postUserInfo}>
+            <Text style={styles.userName}>
+              {item.user?.nombre || "Usuario"}
+            </Text>
+            <View style={styles.moodTimeContainer}>
+              <Ionicons name="time-outline" size={14} color="#8F9BB3" />
+              <Text style={styles.postTime}>
+                {new Date(item.created_at).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      <Text style={styles.postContent}>{item.content}</Text>
+        <Text style={styles.postContent}>{item.content}</Text>
 
-      <View style={styles.postActions}>
-        <TouchableOpacity style={styles.actionButton} activeOpacity={0.7}>
-          <Ionicons name="heart-outline" size={20} color="#8F9BB3" />
-          <Text style={styles.actionText}>{item.likes}</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.actionButton}
-          onPress={() => {
-            setSelectedPost(item);
-            setShowComments(true);
-          }}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="chatbubble-outline" size={20} color="#8F9BB3" />
-          <Text style={styles.actionText}>{item.comments.length}</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-
-  const renderComment = ({ item }) => (
-    <View style={styles.commentCard}>
-      <Image source={{ uri: item.user.avatar }} style={styles.smallAvatar} />
-      <View style={styles.commentContent}>
-        <Text style={styles.commentName}>{item.user.name}</Text>
-        <Text style={styles.commentText}>{item.text}</Text>
-        <View style={styles.commentFooter}>
-          <Text style={styles.commentTime}>{item.time}</Text>
-          <TouchableOpacity style={styles.commentLike} activeOpacity={0.7}>
+        <View style={styles.postActions}>
+          <TouchableOpacity
+            style={styles.actionButton}
+            activeOpacity={0.7}
+            onPress={() => handleLikePost(item.id)}
+          >
             <Ionicons
-              name={item.likes > 0 ? "heart" : "heart-outline"}
-              size={16}
-              color={item.likes > 0 ? "#FF3B30" : "#8F9BB3"}
+              name={item.likes?.includes(user.id) ? "heart" : "heart-outline"}
+              size={20}
+              color={item.likes?.includes(user.id) ? "#FF3B30" : "#8F9BB3"}
             />
-            {item.likes > 0 && (
-              <Text style={styles.commentLikesCount}>{item.likes}</Text>
-            )}
+            <Text style={styles.actionText}>{item.likes?.length || 0}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={() => {
+              setSelectedPost(item);
+              setShowComments(true);
+            }}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="chatbubble-outline" size={20} color="#8F9BB3" />
+            <Text style={styles.actionText}>{commentCounts[item.id]}</Text>
           </TouchableOpacity>
         </View>
-      </View>
-    </View>
+      </Animated.View>
+    ),
+    [user.id]
   );
 
-  const renderChat = ({ item }) => (
-    <TouchableOpacity style={styles.chatCard} activeOpacity={0.7}>
-      <View style={styles.chatAvatarContainer}>
-        <Image source={{ uri: item.user.avatar }} style={styles.avatar} />
-        {!item.user.isGroup && item.unread > 0 && (
-          <View style={styles.unreadBadge}>
-            <Text style={styles.unreadText}>{item.unread}</Text>
-          </View>
-        )}
-      </View>
-
-      <View style={styles.chatInfo}>
-        <View style={styles.chatHeader}>
-          <Text style={styles.userName}>{item.user.name}</Text>
-          <Text style={styles.chatTime}>{item.time}</Text>
-        </View>
-        <Text
-          style={[styles.lastMessage, item.unread > 0 && styles.unreadMessage]}
-          numberOfLines={1}
-        >
-          {item.lastMessage}
-        </Text>
-      </View>
-
-      {item.user.isGroup && item.unread > 0 && (
-        <View style={styles.groupUnreadBadge}>
-          <Text style={styles.unreadText}>{item.unread}</Text>
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-
-  const renderUserItem = ({ item }) => (
-    <TouchableOpacity
-      style={styles.userItem}
-      onPress={() => toggleUserSelection(item.id)}
-      activeOpacity={0.7}
-    >
-      <View style={styles.userAvatarContainer}>
-        <Image source={{ uri: item.avatar }} style={styles.smallAvatar} />
-        {item.online && !item.isGroup && (
-          <View style={styles.onlineIndicator} />
-        )}
-      </View>
-
-      <View style={styles.userInfo}>
-        <Text style={styles.userName}>{item.name}</Text>
-        {item.mutualFriends ? (
-          <Text style={styles.mutualFriends}>
-            {item.mutualFriends} amigos en común
+  const renderComment = useCallback(
+    ({ item }) => (
+      <View style={styles.commentCard}>
+        <Image
+          source={{
+            uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+          }}
+          style={styles.smallAvatar}
+        />
+        <View style={styles.commentContent}>
+          <Text style={styles.commentName}>
+            {item.user?.nombre || "Usuario"}
           </Text>
-        ) : item.isGroup ? (
-          <Text style={styles.groupMembers}>{item.members} miembros</Text>
-        ) : null}
+          <Text style={styles.commentText}>{item.content}</Text>
+          <View style={styles.commentFooter}>
+            <Text style={styles.commentTime}>
+              {new Date(item.created_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </Text>
+          </View>
+        </View>
       </View>
-
-      {selectedUsers.includes(item.id) ? (
-        <Ionicons name="checkbox" size={24} color="#6B8BFF" />
-      ) : (
-        <Ionicons name="square-outline" size={24} color="#E4E9F2" />
-      )}
-    </TouchableOpacity>
+    ),
+    []
   );
 
+  const renderUserItem = useCallback(
+    ({ item }) => (
+      <TouchableOpacity
+        style={styles.userItem}
+        onPress={() => toggleUserSelection(item.id)}
+        activeOpacity={0.7}
+      >
+        <View style={styles.userAvatarContainer}>
+          <Image
+            source={{
+              uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+            }}
+            style={styles.smallAvatar}
+          />
+        </View>
+
+        <View style={styles.userInfo}>
+          <Text style={styles.userName}>{item.nombre}</Text>
+          <Text style={styles.mutualFriends}>{item.email}</Text>
+        </View>
+
+        {selectedUsers.includes(item.id) ? (
+          <Ionicons name="checkbox" size={24} color="#6B8BFF" />
+        ) : (
+          <Ionicons name="square-outline" size={24} color="#E4E9F2" />
+        )}
+      </TouchableOpacity>
+    ),
+    [selectedUsers]
+  );
+
+  // Render principal
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Comunidad</Text>
@@ -414,7 +317,6 @@ const Comunidad = () => {
           </TouchableOpacity>
         </View>
       </View>
-
       {/* Tabs */}
       <View style={styles.tabsContainer}>
         <TouchableOpacity
@@ -445,16 +347,21 @@ const Comunidad = () => {
           >
             Mensajes
           </Text>
-          {chatsData.some((chat) => chat.unread > 0) && (
-            <View style={styles.unreadIndicator} />
-          )}
         </TouchableOpacity>
       </View>
-
       {/* Contenido principal */}
+      {console.log("user", user)}
       {activeTab === "posts" ? (
         <ScrollView
           style={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={loadPosts}
+              colors={["#6B8BFF"]}
+              tintColor="#6B8BFF"
+            />
+          }
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.contentContainer}
         >
@@ -465,20 +372,44 @@ const Comunidad = () => {
             activeOpacity={0.7}
           >
             <Image
-              source={{ uri: currentUser.avatar }}
+              source={{
+                uri: getUserAvatar(),
+              }}
               style={styles.smallAvatar}
             />
             <Text style={styles.createPostText}>¿Cómo te sientes hoy?</Text>
           </TouchableOpacity>
 
           {/* Lista de posts */}
-          <FlatList
-            data={postsData}
-            renderItem={renderPost}
-            keyExtractor={(item) => item.id}
-            scrollEnabled={false}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-          />
+          {loading && posts.length === 0 ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#6B8BFF" />
+            </View>
+          ) : error ? (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>
+                Error al cargar publicaciones
+              </Text>
+              <TouchableOpacity onPress={loadPosts}>
+                <Text style={styles.retryText}>Reintentar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : posts.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>No hay publicaciones aún</Text>
+              <Text style={styles.emptySubtext}>
+                Sé el primero en compartir algo con la comunidad
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={posts}
+              renderItem={renderPost}
+              keyExtractor={(item) => item.id}
+              scrollEnabled={false}
+              ItemSeparatorComponent={() => <View style={styles.separator} />}
+            />
+          )}
         </ScrollView>
       ) : (
         <ScrollView
@@ -498,17 +429,15 @@ const Comunidad = () => {
             <Text style={styles.groupButtonText}>Crear nuevo grupo</Text>
           </TouchableOpacity>
 
-          {/* Lista de chats */}
-          <FlatList
-            data={chatsData}
-            renderItem={renderChat}
-            keyExtractor={(item) => item.id}
-            scrollEnabled={false}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-          />
+          {/* Mensaje de que la funcionalidad de mensajes está en desarrollo */}
+          <View style={styles.developmentContainer}>
+            <Ionicons name="construct-outline" size={50} color="#8F9BB3" />
+            <Text style={styles.developmentText}>
+              Funcionalidad de mensajes en desarrollo
+            </Text>
+          </View>
         </ScrollView>
       )}
-
       {/* Modal de comentarios */}
       <Modal
         visible={showComments}
@@ -534,17 +463,24 @@ const Comunidad = () => {
               </View>
 
               <FlatList
-                data={selectedPost?.comments || []}
+                data={postComments}
                 renderItem={renderComment}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.commentsList}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                ListEmptyComponent={
+                  <Text style={styles.noCommentsText}>
+                    No hay comentarios aún
+                  </Text>
+                }
               />
 
               <View style={styles.commentInputContainer}>
                 <Image
-                  source={{ uri: currentUser.avatar }}
+                  source={{
+                    uri: user.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+                  }}
                   style={styles.smallAvatar}
                 />
                 <TextInput
@@ -573,7 +509,6 @@ const Comunidad = () => {
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
-
       {/* Modal para nuevo grupo */}
       <Modal
         visible={showNewGroupModal}
@@ -611,17 +546,29 @@ const Comunidad = () => {
                 Seleccionar miembros ({selectedUsers.length})
               </Text>
 
+              <View style={styles.searchContainer}>
+                <Ionicons name="search-outline" size={20} color="#A0A0A0" />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Buscar usuarios..."
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholderTextColor="#A0A0A0"
+                />
+              </View>
+
               <FlatList
-                data={usersData.filter(
-                  (user) =>
-                    !user.isGroup && // Excluir grupos
-                    user.name.toLowerCase().includes(searchQuery.toLowerCase())
-                )}
+                data={[]} // Aquí deberías cargar la lista de usuarios disponibles
                 renderItem={renderUserItem}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.groupUsersList}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
+                ListEmptyComponent={
+                  <Text style={styles.emptyListText}>
+                    No hay usuarios disponibles
+                  </Text>
+                }
               />
 
               <TouchableOpacity
@@ -644,7 +591,6 @@ const Comunidad = () => {
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
-
       {/* Modal para añadir amigos */}
       <Modal
         visible={showAddFriendsModal}
@@ -681,50 +627,23 @@ const Comunidad = () => {
                 />
               </View>
 
-              {/* Título de la sección */}
-              <Text style={styles.sectionTitle}>Usuarios recomendados</Text>
-
-              <FlatList
-                data={suggestedUsers.filter((user) =>
-                  user.name.toLowerCase().includes(searchQuery.toLowerCase())
-                )}
-                renderItem={({ item }) => (
-                  <View style={styles.userItem}>
-                    <Image
-                      source={{ uri: item.avatar }}
-                      style={styles.smallAvatar}
-                    />
-                    <View style={styles.userInfo}>
-                      <Text style={styles.userName}>{item.name}</Text>
-                      <Text style={styles.mutualFriends}>
-                        {item.mutualFriends} amigos en común
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.addFriendButton}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.addFriendText}>Añadir</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-                keyExtractor={(item) => item.id}
-                contentContainerStyle={styles.usersList}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              />
+              {/* Mensaje de que la funcionalidad está en desarrollo */}
+              <View style={styles.developmentContainer}>
+                <Ionicons name="construct-outline" size={50} color="#8F9BB3" />
+                <Text style={styles.developmentText}>
+                  Funcionalidad de amigos en desarrollo
+                </Text>
+              </View>
             </View>
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
-
       {/* Modal para nuevo post */}
       <Modal
         visible={showNewPostModal}
         animationType="fade"
         transparent={true}
         onRequestClose={() => setShowNewPostModal(false)}
-        onShow={openModal}
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <KeyboardAvoidingView
@@ -735,10 +654,7 @@ const Comunidad = () => {
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Nueva publicación</Text>
                 <TouchableOpacity
-                  onPress={() => {
-                    closeModal();
-                    setTimeout(() => setShowNewPostModal(false), 200);
-                  }}
+                  onPress={() => setShowNewPostModal(false)}
                   style={styles.closeButton}
                   activeOpacity={0.7}
                 >
@@ -748,7 +664,9 @@ const Comunidad = () => {
 
               <View style={styles.postInputContainer}>
                 <Image
-                  source={{ uri: currentUser.avatar }}
+                  source={{
+                    uri: user.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+                  }}
                   style={styles.smallAvatar}
                 />
                 <TextInput
@@ -813,13 +731,11 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: "700",
     color: "#2E3A59",
-    fontFamily: "System", // Considerar fuente personalizada
   },
   headerSubtitle: {
     fontSize: 14,
     color: "#8F9BB3",
     marginTop: 4,
-    fontFamily: "System",
   },
   headerActions: {
     flexDirection: "row",
@@ -863,19 +779,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
     color: "#8F9BB3",
-    fontFamily: "System",
   },
   activeTabText: {
     color: "#2E3A59",
-  },
-  unreadIndicator: {
-    position: "absolute",
-    top: 8,
-    right: 20,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#FF3B30",
   },
   content: {
     flex: 1,
@@ -895,6 +801,11 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 3,
     elevation: 2,
+  },
+  createPostText: {
+    marginLeft: 12,
+    color: "#8F9BB3",
+    fontSize: 15,
   },
   postCard: {
     backgroundColor: "#FFFFFF",
@@ -931,7 +842,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     color: "#2E3A59",
-    fontFamily: "System",
   },
   moodTimeContainer: {
     flexDirection: "row",
@@ -942,14 +852,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#8F9BB3",
     marginLeft: 6,
-    fontFamily: "System",
   },
   postContent: {
     fontSize: 15,
     color: "#2E3A59",
     lineHeight: 22,
     marginBottom: 16,
-    fontFamily: "System",
   },
   postActions: {
     flexDirection: "row",
@@ -967,7 +875,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#8F9BB3",
     marginLeft: 4,
-    fontFamily: "System",
   },
   groupButton: {
     flexDirection: "row",
@@ -995,73 +902,6 @@ const styles = StyleSheet.create({
     color: "#2E3A59",
     fontSize: 15,
     fontWeight: "500",
-    fontFamily: "System",
-  },
-  chatCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    padding: 16,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    borderRadius: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  chatAvatarContainer: {
-    position: "relative",
-    marginRight: 12,
-  },
-  chatInfo: {
-    flex: 1,
-  },
-  chatHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 4,
-  },
-  chatTime: {
-    fontSize: 12,
-    color: "#8F9BB3",
-    fontFamily: "System",
-  },
-  lastMessage: {
-    fontSize: 14,
-    color: "#8F9BB3",
-    fontFamily: "System",
-  },
-  unreadMessage: {
-    color: "#2E3A59",
-    fontWeight: "500",
-  },
-  unreadBadge: {
-    position: "absolute",
-    top: -2,
-    right: -2,
-    backgroundColor: "#FF3B30",
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  groupUnreadBadge: {
-    backgroundColor: "#6B8BFF",
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 10,
-  },
-  unreadText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "bold",
-    fontFamily: "System",
   },
   modalOverlay: {
     flex: 1,
@@ -1111,7 +951,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "700",
     color: "#2E3A59",
-    fontFamily: "System",
   },
   closeButton: {
     padding: 4,
@@ -1131,14 +970,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: "#2E3A59",
-    fontFamily: "System",
   },
   commentText: {
     fontSize: 14,
     color: "#2E3A59",
     marginTop: 4,
     lineHeight: 20,
-    fontFamily: "System",
   },
   commentFooter: {
     flexDirection: "row",
@@ -1149,7 +986,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#8F9BB3",
     marginRight: 16,
-    fontFamily: "System",
   },
   commentLike: {
     flexDirection: "row",
@@ -1160,7 +996,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#FF3B30",
     marginLeft: 2,
-    fontFamily: "System",
   },
   commentInputContainer: {
     flexDirection: "row",
@@ -1176,7 +1011,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#2E3A59",
     maxHeight: 100,
-    fontFamily: "System",
   },
   searchContainer: {
     flexDirection: "row",
@@ -1194,7 +1028,6 @@ const styles = StyleSheet.create({
     padding: 0,
     height: 40,
     marginLeft: 10,
-    fontFamily: "System",
   },
   userItem: {
     flexDirection: "row",
@@ -1206,17 +1039,6 @@ const styles = StyleSheet.create({
     position: "relative",
     marginRight: 12,
   },
-  onlineIndicator: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: "#4CD964",
-    borderWidth: 2,
-    borderColor: "#FFFFFF",
-  },
   userInfo: {
     flex: 1,
   },
@@ -1224,16 +1046,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#8F9BB3",
     marginTop: 2,
-    fontFamily: "System",
-  },
-  groupMembers: {
-    fontSize: 12,
-    color: "#8F9BB3",
-    marginTop: 2,
-    fontFamily: "System",
-  },
-  usersList: {
-    paddingBottom: 20,
   },
   groupNameInput: {
     backgroundColor: "#F7F9FC",
@@ -1242,16 +1054,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#2E3A59",
     marginBottom: 20,
-    fontFamily: "System",
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: "600",
     color: "#8F9BB3",
     marginBottom: 12,
-    marginTop: 8, // Espaciado superior
+    marginTop: 8,
     textTransform: "uppercase",
-    fontFamily: "System",
   },
   groupUsersList: {
     paddingBottom: 20,
@@ -1275,19 +1085,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "600",
-    fontFamily: "System",
-  },
-  addFriendButton: {
-    backgroundColor: "#F7F9FC",
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 15,
-  },
-  addFriendText: {
-    color: "#6B8BFF",
-    fontSize: 14,
-    fontWeight: "500",
-    fontFamily: "System",
   },
   postInputContainer: {
     flexDirection: "row",
@@ -1301,7 +1098,6 @@ const styles = StyleSheet.create({
     maxHeight: 150,
     padding: 0,
     marginLeft: 12,
-    fontFamily: "System",
   },
   postOptions: {
     flexDirection: "row",
@@ -1318,7 +1114,6 @@ const styles = StyleSheet.create({
     color: "#6B8BFF",
     fontSize: 14,
     marginLeft: 6,
-    fontFamily: "System",
   },
   postButton: {
     backgroundColor: "#6B8BFF",
@@ -1335,12 +1130,69 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "600",
-    fontFamily: "System",
   },
   separator: {
     height: 1,
     backgroundColor: "#F1F4F8",
     marginHorizontal: 16,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  errorText: {
+    color: "#FF3B30",
+    marginBottom: 10,
+  },
+  retryText: {
+    color: "#6B8BFF",
+    fontWeight: "600",
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  emptyText: {
+    color: "#2E3A59",
+    fontSize: 16,
+    marginBottom: 8,
+  },
+  emptySubtext: {
+    color: "#8F9BB3",
+    fontSize: 14,
+    textAlign: "center",
+  },
+  noCommentsText: {
+    textAlign: "center",
+    color: "#8F9BB3",
+    marginTop: 20,
+  },
+  emptyListText: {
+    textAlign: "center",
+    color: "#8F9BB3",
+    marginTop: 20,
+  },
+  developmentContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 40,
+  },
+  developmentText: {
+    color: "#8F9BB3",
+    fontSize: 16,
+    marginTop: 16,
+    textAlign: "center",
   },
 });
 

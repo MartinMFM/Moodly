@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { MaterialIcons } from "@expo/vector-icons";
 import PantallaPrincipal from "./components/PantallaPrincipal";
@@ -6,7 +6,7 @@ import Perfil from "./components/Perfil";
 import Actividades from "./components/Actividades";
 import { View, Text, Animated } from "react-native";
 import Comunidad from "./components/comunidad";
-
+import { supabase } from "./utils/supabase";
 const Tab = createBottomTabNavigator();
 
 const TabBarIcon = ({ iconName, color, focused }) => {
@@ -26,6 +26,20 @@ const TabBarIcon = ({ iconName, color, focused }) => {
 };
 
 export default function InicioTabs() {
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        setUser(user);
+      }
+    };
+
+    fetchUser();
+  }, []);
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -70,11 +84,9 @@ export default function InicioTabs() {
         component={Actividades}
         options={{ headerShown: false }}
       />
-      <Tab.Screen
-        name="Comunidad"
-        component={Comunidad}
-        options={{ headerShown: false }}
-      />
+      <Tab.Screen name="Comunidad" options={{ headerShown: false }}>
+        {() => <Comunidad user={user} />}
+      </Tab.Screen>
       <Tab.Screen
         name="Perfil"
         component={Perfil}
