@@ -21,8 +21,10 @@ import {
   RefreshControl,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useCommunity } from "./comunidad/hooks/useCommunity";
+
+const { width } = Dimensions.get("window");
 
 const Comunidad = ({ user }) => {
   console.log("User object:", user);
@@ -41,6 +43,7 @@ const Comunidad = ({ user }) => {
   const [postComments, setPostComments] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [commentCounts, setCommentCounts] = useState({});
+  
   // Hook para manejar la comunidad
   const {
     posts,
@@ -53,6 +56,7 @@ const Comunidad = ({ user }) => {
     fetchComments,
     fetchCommentCounts,
   } = useCommunity();
+  
   // Función para obtener el avatar del usuario
   const getUserAvatar = useCallback(() => {
     // Verifica si el usuario actual tiene posts con avatar
@@ -178,8 +182,11 @@ const Comunidad = ({ user }) => {
 
   // Componentes de renderizado
   const renderPost = useCallback(
-    ({ item }) => (
-      <Animated.View style={styles.postCard} entering={FadeIn.duration(500)}>
+    ({ item, index }) => (
+      <Animated.View 
+        style={styles.postCard} 
+        entering={FadeInDown.duration(400).delay(index * 100)}
+      >
         <View style={styles.postHeader}>
           <Image
             source={{
@@ -228,17 +235,20 @@ const Comunidad = ({ user }) => {
             activeOpacity={0.7}
           >
             <Ionicons name="chatbubble-outline" size={20} color="#8F9BB3" />
-            <Text style={styles.actionText}>{commentCounts[item.id]}</Text>
+            <Text style={styles.actionText}>{commentCounts[item.id] || 0}</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
     ),
-    [user.id]
+    [user.id, commentCounts]
   );
 
   const renderComment = useCallback(
-    ({ item }) => (
-      <View style={styles.commentCard}>
+    ({ item, index }) => (
+      <Animated.View 
+        style={styles.commentCard}
+        entering={FadeIn.duration(300).delay(index * 50)}
+      >
         <Image
           source={{
             uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
@@ -259,7 +269,7 @@ const Comunidad = ({ user }) => {
             </Text>
           </View>
         </View>
-      </View>
+      </Animated.View>
     ),
     []
   );
@@ -350,7 +360,6 @@ const Comunidad = ({ user }) => {
         </TouchableOpacity>
       </View>
       {/* Contenido principal */}
-      {console.log("user", user)}
       {activeTab === "posts" ? (
         <ScrollView
           style={styles.content}
@@ -441,7 +450,7 @@ const Comunidad = ({ user }) => {
       {/* Modal de comentarios */}
       <Modal
         visible={showComments}
-        animationType="fade"
+        animationType="slide"
         transparent={true}
         onRequestClose={() => setShowComments(false)}
       >
@@ -512,7 +521,7 @@ const Comunidad = ({ user }) => {
       {/* Modal para nuevo grupo */}
       <Modal
         visible={showNewGroupModal}
-        animationType="fade"
+        animationType="slide"
         transparent={true}
         onRequestClose={() => setShowNewGroupModal(false)}
       >
@@ -565,9 +574,12 @@ const Comunidad = ({ user }) => {
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 ListEmptyComponent={
-                  <Text style={styles.emptyListText}>
-                    No hay usuarios disponibles
-                  </Text>
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="people" size={40} color="#DFE3EB" />
+                    <Text style={styles.emptyListText}>
+                      No hay usuarios disponibles
+                    </Text>
+                  </View>
                 }
               />
 
@@ -594,7 +606,7 @@ const Comunidad = ({ user }) => {
       {/* Modal para añadir amigos */}
       <Modal
         visible={showAddFriendsModal}
-        animationType="fade"
+        animationType="slide"
         transparent={true}
         onRequestClose={() => setShowAddFriendsModal(false)}
       >
@@ -641,7 +653,7 @@ const Comunidad = ({ user }) => {
       {/* Modal para nuevo post */}
       <Modal
         visible={showNewPostModal}
-        animationType="fade"
+        animationType="slide"
         transparent={true}
         onRequestClose={() => setShowNewPostModal(false)}
       >
@@ -719,23 +731,26 @@ const styles = StyleSheet.create({
   header: {
     padding: 20,
     backgroundColor: "#FFFFFF",
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 5,
+    shadowOpacity: 0.08,
+    shadowRadius: 15,
+    elevation: 8,
+    marginBottom: 5,
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: "700",
-    color: "#2E3A59",
+    color: "#1A2138",
+    letterSpacing: -0.5,
   },
   headerSubtitle: {
-    fontSize: 14,
+    fontSize: 15,
     color: "#8F9BB3",
     marginTop: 4,
+    letterSpacing: -0.2,
   },
   headerActions: {
     flexDirection: "row",
@@ -744,44 +759,51 @@ const styles = StyleSheet.create({
     top: 20,
   },
   headerButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: "#F7F9FC",
     alignItems: "center",
     justifyContent: "center",
-    marginLeft: 10,
+    marginLeft: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    elevation: 2,
   },
   tabsContainer: {
     flexDirection: "row",
     backgroundColor: "#FFFFFF",
     marginHorizontal: 20,
     marginTop: 15,
-    borderRadius: 12,
-    padding: 5,
+    marginBottom: 10,
+    borderRadius: 16,
+    padding: 6,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
   },
   tabButton: {
     flex: 1,
-    padding: 12,
+    padding: 14,
     alignItems: "center",
-    borderRadius: 8,
+    borderRadius: 12,
     position: "relative",
   },
   activeTab: {
-    backgroundColor: "#F7F9FC",
+    backgroundColor: "#EEF2FF",
   },
   tabText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "500",
     color: "#8F9BB3",
   },
   activeTabText: {
-    color: "#2E3A59",
+    color: "#6B8BFF",
+    fontWeight: "600",
   },
   content: {
     flex: 1,
@@ -793,47 +815,56 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
-    padding: 16,
+    padding: 18,
     margin: 16,
-    borderRadius: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
+    borderRadius: 16,
+    shadowColor: "#6B8BFF",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: "#F1F4F8",
   },
   createPostText: {
-    marginLeft: 12,
+    marginLeft: 14,
     color: "#8F9BB3",
-    fontSize: 15,
+    fontSize: 16,
+    letterSpacing: -0.2,
   },
   postCard: {
     backgroundColor: "#FFFFFF",
     marginHorizontal: 16,
     marginBottom: 16,
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 16,
+    padding: 18,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: "#F1F4F8",
   },
   postHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 14,
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    marginRight: 12,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    marginRight: 14,
+    borderWidth: 2,
+    borderColor: "#F3F6FF",
   },
   smallAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1.5,
+    borderColor: "#F3F6FF",
   },
   postUserInfo: {
     flex: 1,
@@ -842,6 +873,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     color: "#2E3A59",
+    letterSpacing: -0.3,
   },
   moodTimeContainer: {
     flexDirection: "row",
@@ -854,10 +886,11 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   postContent: {
-    fontSize: 15,
+    fontSize: 16,
     color: "#2E3A59",
-    lineHeight: 22,
-    marginBottom: 16,
+    lineHeight: 24,
+    marginBottom: 18,
+    letterSpacing: -0.2,
   },
   postActions: {
     flexDirection: "row",
@@ -866,42 +899,47 @@ const styles = StyleSheet.create({
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
-    marginRight: 20,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 18,
+    marginRight: 24,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: "#F8F9FB",
   },
   actionText: {
     fontSize: 14,
     color: "#8F9BB3",
     marginLeft: 4,
+    fontWeight: "500",
   },
   groupButton: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
-    padding: 16,
+    padding: 18,
     margin: 16,
-    borderRadius: 12,
+    borderRadius: 16,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: "#F1F4F8",
   },
   groupIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#F1F4F8",
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "#EEF2FF",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+    marginRight: 14,
   },
   groupButtonText: {
     color: "#2E3A59",
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "500",
+    letterSpacing: -0.3,
   },
   modalOverlay: {
     flex: 1,
@@ -910,33 +948,33 @@ const styles = StyleSheet.create({
   },
   commentsModal: {
     backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
     maxHeight: "85%",
     width: "100%",
   },
   usersModal: {
     backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
     maxHeight: "85%",
     width: "100%",
   },
   groupModal: {
     backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
     maxHeight: "85%",
     width: "100%",
   },
   postModal: {
     backgroundColor: "#FFFFFF",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
     maxHeight: "60%",
     width: "100%",
     alignSelf: "center",
@@ -945,37 +983,50 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F4F8",
+    paddingBottom: 16,
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: "700",
-    color: "#2E3A59",
+    color: "#1A2138",
+    letterSpacing: -0.5,
   },
   closeButton: {
-    padding: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F7F9FC",
+    alignItems: "center",
+    justifyContent: "center",
   },
   commentsList: {
     paddingBottom: 16,
   },
   commentCard: {
     flexDirection: "row",
-    paddingVertical: 12,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F4F8",
   },
   commentContent: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 14,
   },
   commentName: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "600",
     color: "#2E3A59",
+    letterSpacing: -0.3,
   },
   commentText: {
-    fontSize: 14,
+    fontSize: 15,
     color: "#2E3A59",
-    marginTop: 4,
-    lineHeight: 20,
+    marginTop: 6,
+    lineHeight: 22,
+    letterSpacing: -0.2,
   },
   commentFooter: {
     flexDirection: "row",
@@ -1001,25 +1052,30 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#F7F9FC",
-    borderRadius: 20,
-    padding: 12,
-    marginTop: 12,
+    borderRadius: 24,
+    padding: 14,
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: "#EEF2FF",
   },
   commentInput: {
     flex: 1,
     marginHorizontal: 12,
-    fontSize: 15,
+    fontSize: 16,
     color: "#2E3A59",
     maxHeight: 100,
+    padding: 4,
   },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#F7F9FC",
-    borderRadius: 12,
-    paddingHorizontal: 15,
+    borderRadius: 16,
+    paddingHorizontal: 16,
     paddingVertical: 12,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "#EEF2FF",
   },
   searchInput: {
     flex: 1,
@@ -1032,28 +1088,32 @@ const styles = StyleSheet.create({
   userItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 8,
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F4F8",
   },
   userAvatarContainer: {
     position: "relative",
-    marginRight: 12,
+    marginRight: 14,
   },
   userInfo: {
     flex: 1,
   },
   mutualFriends: {
-    fontSize: 12,
+    fontSize: 13,
     color: "#8F9BB3",
     marginTop: 2,
   },
   groupNameInput: {
     backgroundColor: "#F7F9FC",
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     fontSize: 16,
     color: "#2E3A59",
     marginBottom: 20,
+    borderWidth: 1,
+    borderColor: "#EEF2FF",
   },
   sectionTitle: {
     fontSize: 14,
@@ -1062,6 +1122,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     marginTop: 8,
     textTransform: "uppercase",
+    letterSpacing: 0.5,
   },
   groupUsersList: {
     paddingBottom: 20,
@@ -1069,67 +1130,74 @@ const styles = StyleSheet.create({
   createGroupButton: {
     backgroundColor: "#6B8BFF",
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: "center",
     marginTop: 20,
     shadowColor: "#6B8BFF",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
   },
   disabledButton: {
-    opacity: 0.5,
+    backgroundColor: "#BDC8E5",
+    shadowOpacity: 0.1,
   },
   createGroupButtonText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "600",
+    letterSpacing: -0.2,
   },
   postInputContainer: {
     flexDirection: "row",
     alignItems: "flex-start",
-    marginBottom: 20,
+    marginBottom: 24,
   },
   postInput: {
     flex: 1,
     fontSize: 16,
     color: "#2E3A59",
     maxHeight: 150,
+    minHeight: 80,
     padding: 0,
-    marginLeft: 12,
+    marginLeft: 14,
+    lineHeight: 24,
   },
   postOptions: {
     flexDirection: "row",
-    marginBottom: 20,
+    marginBottom: 24,
   },
   postOption: {
     flexDirection: "row",
     alignItems: "center",
-    marginRight: 20,
-    padding: 8,
-    borderRadius: 8,
+    marginRight: 24,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: "#F7F9FC",
   },
   postOptionText: {
     color: "#6B8BFF",
-    fontSize: 14,
-    marginLeft: 6,
+    fontSize: 15,
+    marginLeft: 8,
+    fontWeight: "500",
   },
   postButton: {
     backgroundColor: "#6B8BFF",
     padding: 16,
-    borderRadius: 12,
+    borderRadius: 16,
     alignItems: "center",
     shadowColor: "#6B8BFF",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
   },
   postButtonText: {
     color: "#FFFFFF",
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: "600",
+    letterSpacing: -0.2,
   },
   separator: {
     height: 1,
@@ -1137,62 +1205,75 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
   },
   loadingContainer: {
-    flex: 1,
+    padding: 40,
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
   },
   errorContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: 30,
   },
   errorText: {
     color: "#FF3B30",
-    marginBottom: 10,
+    marginBottom: 12,
+    fontSize: 16,
   },
   retryText: {
     color: "#6B8BFF",
     fontWeight: "600",
+    fontSize: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    backgroundColor: "#EEF2FF",
+    borderRadius: 8,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    padding: 40,
+    marginTop: 30,
   },
   emptyText: {
     color: "#2E3A59",
-    fontSize: 16,
-    marginBottom: 8,
+    fontSize: 18,
+    fontWeight: "600",
+    marginBottom: 10,
   },
   emptySubtext: {
     color: "#8F9BB3",
-    fontSize: 14,
+    fontSize: 15,
     textAlign: "center",
+    lineHeight: 22,
+    maxWidth: '80%',
   },
   noCommentsText: {
     textAlign: "center",
     color: "#8F9BB3",
     marginTop: 20,
+    fontSize: 15,
   },
   emptyListText: {
     textAlign: "center",
     color: "#8F9BB3",
-    marginTop: 20,
+    marginTop: 12,
+    fontSize: 15,
   },
   developmentContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     padding: 40,
+    marginTop: 20,
   },
   developmentText: {
     color: "#8F9BB3",
     fontSize: 16,
     marginTop: 16,
     textAlign: "center",
+    lineHeight: 22,
   },
 });
 
