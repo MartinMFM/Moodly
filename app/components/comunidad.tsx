@@ -23,6 +23,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useCommunity } from "./comunidad/hooks/useCommunity";
+import { useGroups } from "./comunidad/hooks/useGroups";
 
 const { width } = Dimensions.get("window");
 
@@ -34,17 +35,27 @@ const Comunidad = ({ user }) => {
   const [showNewGroupModal, setShowNewGroupModal] = useState(false);
   const [showAddFriendsModal, setShowAddFriendsModal] = useState(false);
   const [showNewPostModal, setShowNewPostModal] = useState(false);
+  const [showGroupChatModal, setShowGroupChatModal] = useState(false);
+  const [showGroupMembersModal, setShowGroupMembersModal] = useState(false);
   const [newComment, setNewComment] = useState("");
   const [newPostText, setNewPostText] = useState("");
   const [groupName, setGroupName] = useState("");
+  const [groupDescription, setGroupDescription] = useState("");
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPost, setSelectedPost] = useState(null);
+  const [selectedGroup, setSelectedGroup] = useState(null);
   const [postComments, setPostComments] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [commentCounts, setCommentCounts] = useState({});
+  const [filteredUsers, setFilteredUsers] = useState([]);
+  const [newGroupMessage, setNewGroupMessage] = useState("");
+  const [groupMessages, setGroupMessages] = useState([]);
+  const [groupMembers, setGroupMembers] = useState([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingMembers, setLoadingMembers] = useState(false);
   
-  // Hook para manejar la comunidad
+  // Custom hooks
   const {
     posts,
     loading,
@@ -56,6 +67,21 @@ const Comunidad = ({ user }) => {
     fetchComments,
     fetchCommentCounts,
   } = useCommunity();
+  
+  const {
+    userGroups,
+    loading: loadingGroups,
+    error: groupsError,
+    availableUsers,
+    fetchAvailableUsers,
+    searchUsers,
+    createGroup,
+    fetchUserGroups,
+    leaveGroup,
+    fetchGroupMessages,
+    sendGroupMessage,
+    fetchGroupMembers,
+  } = useGroups();
   
   // Función para obtener el avatar del usuario
   const getUserAvatar = useCallback(() => {
@@ -96,6 +122,42 @@ const Comunidad = ({ user }) => {
     [fetchComments]
   );
 
+  // Cargar mensajes de un grupo específico
+  const loadGroupMessages = useCallback(
+    async (groupId) => {
+      if (!groupId) return;
+      
+      setLoadingMessages(true);
+      try {
+        const messages = await fetchGroupMessages(groupId);
+        setGroupMessages(messages);
+      } catch (err) {
+        Alert.alert("Error", "No se pudieron cargar los mensajes del grupo");
+      } finally {
+        setLoadingMessages(false);
+      }
+    },
+    [fetchGroupMessages]
+  );
+
+  // Cargar miembros de un grupo específico
+  const loadGroupMembers = useCallback(
+    async (groupId) => {
+      if (!groupId) return;
+      
+      setLoadingMembers(true);
+      try {
+        const members = await fetchGroupMembers(groupId);
+        setGroupMembers(members);
+      } catch (err) {
+        Alert.alert("Error", "No se pudieron cargar los miembros del grupo");
+      } finally {
+        setLoadingMembers(false);
+      }
+    },
+    [fetchGroupMembers]
+  );
+
   // Efectos
   useEffect(() => {
     loadPosts();
@@ -117,6 +179,43 @@ const Comunidad = ({ user }) => {
 
     loadCommentCounts();
   }, [posts]);
+
+  // Cargar usuarios disponibles cuando se abre el modal de crear grupo
+  useEffect(() => {
+    if (showNewGroupModal) {
+      const loadUsers = async () => {
+        const users = await fetchAvailableUsers();
+        setFilteredUsers(users);
+      };
+      loadUsers();
+    }
+  }, [showNewGroupModal]);
+  
+  // Filtrar usuarios al buscar
+  useEffect(() => {
+    setFilteredUsers(searchUsers(searchQuery, availableUsers));
+  }, [searchQuery, availableUsers]);
+  
+  // Cargar grupos del usuario cuando se cambia a la pestaña de chats
+  useEffect(() => {
+    if (activeTab === "chats" && user) {
+      fetchUserGroups(user.id);
+    }
+  }, [activeTab, user]);
+
+  // Cargar mensajes cuando se selecciona un grupo
+  useEffect(() => {
+    if (selectedGroup && showGroupChatModal) {
+      loadGroupMessages(selectedGroup.id);
+    }
+  }, [selectedGroup, showGroupChatModal]);
+
+  // Cargar miembros cuando se selecciona un grupo para ver sus miembros
+  useEffect(() => {
+    if (selectedGroup && showGroupMembersModal) {
+      loadGroupMembers(selectedGroup.id);
+    }
+  }, [selectedGroup, showGroupMembersModal]);
 
   // Funciones de interacción
   const handleCreatePost = async () => {
@@ -153,23 +252,90 @@ const Comunidad = ({ user }) => {
     }
   };
 
-  const handleCreateGroup = () => {
-    if (!groupName || selectedUsers.length < 2) {
+  const handleCreateGroup = async () => {
+    if (!groupName || selectedUsers.length < 1) {
       Alert.alert(
         "Datos incompletos",
-        "Debes ingresar un nombre y seleccionar al menos 2 miembros"
+        "Debes ingresar un nombre y seleccionar al menos 1 miembro"
       );
       return;
     }
+  
+    try {
+      const newGroup = await createGroup(
+        groupName, 
+        groupDescription, 
+        user.id, 
+        selectedUsers
+      );
+      
+      if (newGroup) {
+        // Recargar la lista de grupos después de crear uno nuevo
+        await fetchUserGroups(user.id);
+        
+        Alert.alert(
+          "Grupo creado",
+          `"${groupName}" creado con ${selectedUsers.length + 1} miembros`
+        );
+  
+        setShowNewGroupModal(false);
+        setGroupName("");
+        setGroupDescription("");
+        setSelectedUsers([]);
+      }
+    } catch (error) {
+      console.error("Error al crear grupo:", error);
+      
+      // Si el error es de restricción única, muestra un mensaje más amigable
+      if (error.message && error.message.includes("duplicate key value")) {
+        Alert.alert("Error", "Hubo un problema al agregar algunos miembros al grupo. El grupo se creó, pero puede que no todos los miembros se hayan añadido correctamente.");
+        
+        // Cerrar modal y reiniciar valores
+        setShowNewGroupModal(false);
+        setGroupName("");
+        setGroupDescription("");
+        setSelectedUsers([]);
+        
+        // Recargar grupos
+        await fetchUserGroups(user.id);
+      } else {
+        Alert.alert("Error", "No se pudo crear el grupo");
+      }
+    }
+  };
 
+  const handleSendGroupMessage = async () => {
+    if (!newGroupMessage.trim() || !selectedGroup) return;
+
+    try {
+      await sendGroupMessage(selectedGroup.id, user.id, newGroupMessage);
+      setNewGroupMessage("");
+      await loadGroupMessages(selectedGroup.id);
+    } catch (error) {
+      Alert.alert("Error", "No se pudo enviar el mensaje");
+    }
+  };
+  
+  // Función para salir de un grupo
+  const handleLeaveGroup = async (groupId) => {
     Alert.alert(
-      "Grupo creado",
-      `"${groupName}" creado con ${selectedUsers.length} miembros`
+      "Salir del grupo",
+      "¿Estás seguro de que quieres salir de este grupo?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { 
+          text: "Salir", 
+          style: "destructive",
+          onPress: async () => {
+            const success = await leaveGroup(groupId, user.id);
+            if (success) {
+              // Recargar la lista de grupos
+              await fetchUserGroups(user.id);
+            }
+          }
+        }
+      ]
     );
-
-    setShowNewGroupModal(false);
-    setGroupName("");
-    setSelectedUsers([]);
   };
 
   const toggleUserSelection = (userId) => {
@@ -304,6 +470,130 @@ const Comunidad = ({ user }) => {
     ),
     [selectedUsers]
   );
+  
+  // Renderizar un grupo en la lista
+  const renderGroupItem = useCallback(({ item, index }) => (
+    <Animated.View 
+      style={styles.groupCard}
+      entering={FadeInDown.duration(400).delay(index * 100)}
+    >
+      <View style={styles.groupCardHeader}>
+        <Image
+          source={{ uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png" }}
+          style={styles.groupAvatar}
+        />
+        <View style={styles.groupInfo}>
+          <Text style={styles.groupName}>{item.name}</Text>
+          <Text style={styles.groupMembers}>
+            {item.is_admin ? "Administrador • " : ""}
+            Creado el {new Date(item.created_at).toLocaleDateString()}
+          </Text>
+        </View>
+        
+        <TouchableOpacity
+          style={styles.groupOptionsButton}
+          onPress={() => handleLeaveGroup(item.id)}
+        >
+          <Ionicons name="ellipsis-vertical" size={20} color="#8F9BB3" />
+        </TouchableOpacity>
+      </View>
+      
+      {item.description && (
+        <Text style={styles.groupDescription}>{item.description}</Text>
+      )}
+      
+      <View style={styles.groupActions}>
+        <TouchableOpacity 
+          style={styles.groupActionButton}
+          onPress={() => {
+            setSelectedGroup(item);
+            setShowGroupChatModal(true);
+          }}
+        >
+          <Ionicons name="chatbubble-outline" size={20} color="#6B8BFF" />
+          <Text style={styles.groupActionText}>Chat</Text>
+        </TouchableOpacity>
+        
+        <TouchableOpacity 
+          style={styles.groupActionButton}
+          onPress={() => {
+            setSelectedGroup(item);
+            setShowGroupMembersModal(true);
+          }}
+        >
+          <Ionicons name="people-outline" size={20} color="#6B8BFF" />
+          <Text style={styles.groupActionText}>Miembros</Text>
+        </TouchableOpacity>
+      </View>
+    </Animated.View>
+  ), []);
+
+  // Renderizar un mensaje de grupo
+  const renderGroupMessage = useCallback(({ item, index }) => (
+    <Animated.View 
+      style={[
+        styles.messageCard,
+        item.user_id === user.id ? styles.userMessage : styles.otherMessage
+      ]}
+      entering={FadeIn.duration(300).delay(index * 50)}
+    >
+      {item.user_id !== user.id && (
+        <Image
+          source={{
+            uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+          }}
+          style={styles.messageAvatar}
+        />
+      )}
+      
+      <View 
+        style={[
+          styles.messageContent,
+          item.user_id === user.id ? styles.userMessageContent : styles.otherMessageContent
+        ]}
+      >
+        {item.user_id !== user.id && (
+          <Text style={styles.messageName}>{item.user?.nombre || "Usuario"}</Text>
+        )}
+        
+        <Text style={styles.messageText}>{item.content}</Text>
+        
+        <Text style={styles.messageTime}>
+          {new Date(item.created_at).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </Text>
+      </View>
+    </Animated.View>
+  ), [user.id]);
+
+  // Renderizar un miembro del grupo
+  const renderGroupMember = useCallback(({ item }) => (
+    <View style={styles.memberItem}>
+      <Image
+        source={{
+          uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+        }}
+        style={styles.smallAvatar}
+      />
+      
+      <View style={styles.memberInfo}>
+        <Text style={styles.memberName}>{item.nombre || "Usuario"}</Text>
+        <Text style={styles.memberRole}>
+          {item.is_admin ? "Administrador" : "Miembro"}
+        </Text>
+      </View>
+      
+      {item.id === user.id ? (
+        <Text style={styles.currentUserLabel}>Tú</Text>
+      ) : (
+        <TouchableOpacity style={styles.memberAction}>
+          <Ionicons name="chatbubble-outline" size={22} color="#6B8BFF" />
+        </TouchableOpacity>
+      )}
+    </View>
+  ), [user.id]);
 
   // Render principal
   return (
@@ -423,6 +713,14 @@ const Comunidad = ({ user }) => {
       ) : (
         <ScrollView
           style={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={loadingGroups}
+              onRefresh={() => fetchUserGroups(user.id)}
+              colors={["#6B8BFF"]}
+              tintColor="#6B8BFF"
+            />
+          }
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.contentContainer}
         >
@@ -438,13 +736,37 @@ const Comunidad = ({ user }) => {
             <Text style={styles.groupButtonText}>Crear nuevo grupo</Text>
           </TouchableOpacity>
 
-          {/* Mensaje de que la funcionalidad de mensajes está en desarrollo */}
-          <View style={styles.developmentContainer}>
-            <Ionicons name="construct-outline" size={50} color="#8F9BB3" />
-            <Text style={styles.developmentText}>
-              Funcionalidad de mensajes en desarrollo
-            </Text>
-          </View>
+          {/* Lista de grupos */}
+          {loadingGroups && userGroups.length === 0 ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color="#6B8BFF" />
+            </View>
+          ) : groupsError ? (
+            <View style={styles.errorContainer}>
+              <Text style={styles.errorText}>
+                Error al cargar tus grupos
+              </Text>
+              <TouchableOpacity onPress={() => fetchUserGroups(user.id)}>
+                <Text style={styles.retryText}>Reintentar</Text>
+              </TouchableOpacity>
+            </View>
+          ) : userGroups.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="people" size={50} color="#DFE3EB" />
+              <Text style={styles.emptyText}>No perteneces a ningún grupo</Text>
+              <Text style={styles.emptySubtext}>
+                Crea un grupo nuevo o pide a alguien que te invite
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={userGroups}
+              renderItem={renderGroupItem}
+              keyExtractor={(item) => item.id}
+              scrollEnabled={false}
+              contentContainerStyle={{ paddingBottom: 20 }}
+            />
+          )}
         </ScrollView>
       )}
       {/* Modal de comentarios */}
@@ -550,6 +872,17 @@ const Comunidad = ({ user }) => {
                 onChangeText={setGroupName}
                 returnKeyType="next"
               />
+              
+              <TextInput
+                style={styles.groupDescriptionInput}
+                placeholder="Descripción (opcional)"
+                placeholderTextColor="#A0A0A0"
+                value={groupDescription}
+                onChangeText={setGroupDescription}
+                returnKeyType="next"
+                multiline
+                numberOfLines={3}
+              />
 
               <Text style={styles.sectionTitle}>
                 Seleccionar miembros ({selectedUsers.length})
@@ -566,37 +899,38 @@ const Comunidad = ({ user }) => {
                 />
               </View>
 
-              <FlatList
-                data={[]} // Aquí deberías cargar la lista de usuarios disponibles
-                renderItem={renderUserItem}
-                keyExtractor={(item) => item.id}
-                contentContainerStyle={styles.groupUsersList}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                ListEmptyComponent={
-                  <View style={styles.emptyContainer}>
-                    <Ionicons name="people" size={40} color="#DFE3EB" />
-                    <Text style={styles.emptyListText}>
-                      No hay usuarios disponibles
-                    </Text>
-                  </View>
-                }
-              />
+              {loading ? (
+                <ActivityIndicator size="large" color="#6B8BFF" style={{ marginTop: 20 }} />
+              ) : (
+                <FlatList
+                  data={filteredUsers.filter(u => u.id !== user.id)} // Excluye al usuario actual
+                  renderItem={renderUserItem}
+                  keyExtractor={(item) => item.id}
+                  contentContainerStyle={styles.groupUsersList}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  ListEmptyComponent={
+                    <View style={styles.emptyContainer}>
+                      <Ionicons name="people" size={40} color="#DFE3EB" />
+                      <Text style={styles.emptyListText}>
+                        {searchQuery ? "No se encontraron usuarios" : "No hay usuarios disponibles"}
+                      </Text>
+                    </View>
+                  }
+                />
+              )}
 
               <TouchableOpacity
                 style={[
                   styles.createGroupButton,
-                  (!groupName || selectedUsers.length < 2) &&
-                    styles.disabledButton,
+                  !groupName && styles.disabledButton,
                 ]}
                 onPress={handleCreateGroup}
-                disabled={!groupName || selectedUsers.length < 2}
+                disabled={!groupName}
                 activeOpacity={0.7}
               >
                 <Text style={styles.createGroupButtonText}>
-                  {selectedUsers.length < 2
-                    ? "Selecciona 2 o más"
-                    : "Crear grupo"}
+                  Crear grupo
                 </Text>
               </TouchableOpacity>
             </View>
@@ -716,6 +1050,144 @@ const Comunidad = ({ user }) => {
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
+        </TouchableWithoutFeedback>
+      </Modal>
+      
+      {/* Modal para chat de grupo */}
+      <Modal
+        visible={showGroupChatModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowGroupChatModal(false)}
+      >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            style={styles.modalOverlay}
+          >
+            <View style={styles.chatModal}>
+              <View style={styles.modalHeader}>
+                <View style={styles.chatModalTitle}>
+                  <Image
+                    source={{ 
+                      uri: selectedGroup?.avatar_url || "https://i.imgur.com/mCHMpLT.png" 
+                    }}
+                    style={styles.chatGroupAvatar}
+                  />
+                  <Text style={styles.modalTitle}>{selectedGroup?.name}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setShowGroupChatModal(false)}
+                  style={styles.closeButton}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="close" size={24} color="#8F9BB3" />
+                </TouchableOpacity>
+              </View>
+
+              {loadingMessages ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color="#6B8BFF" />
+                </View>
+              ) : (
+                <FlatList
+                  data={groupMessages}
+                  renderItem={renderGroupMessage}
+                  keyExtractor={(item) => item.id}
+                  contentContainerStyle={styles.messagesList}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  inverted
+                  ListEmptyComponent={
+                    <View style={styles.emptyMessagesContainer}>
+                      <Ionicons name="chatbubble-outline" size={50} color="#DFE3EB" />
+                      <Text style={styles.emptyText}>No hay mensajes aún</Text>
+                      <Text style={styles.emptySubtext}>
+                        ¡Sé el primero en enviar un mensaje!
+                      </Text>
+                    </View>
+                  }
+                />
+              )}
+
+              <View style={styles.commentInputContainer}>
+                <TextInput
+                  style={styles.commentInput}
+                  placeholder="Escribe un mensaje..."
+                  placeholderTextColor="#A0A0A0"
+                  value={newGroupMessage}
+                  onChangeText={setNewGroupMessage}
+                  multiline
+                  returnKeyType="send"
+                  onSubmitEditing={handleSendGroupMessage}
+                />
+                <TouchableOpacity
+                  onPress={handleSendGroupMessage}
+                  disabled={!newGroupMessage.trim()}
+                  activeOpacity={0.7}
+                  style={styles.sendButton}
+                >
+                  <Ionicons
+                    name="send"
+                    size={24}
+                    color={newGroupMessage.trim() ? "#6B8BFF" : "#C5CEE0"}
+                  />
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </TouchableWithoutFeedback>
+      </Modal>
+      
+      {/* Modal para ver miembros del grupo */}
+      <Modal
+        visible={showGroupMembersModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowGroupMembersModal(false)}
+      >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.membersModal}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Miembros del grupo</Text>
+                <TouchableOpacity
+                  onPress={() => setShowGroupMembersModal(false)}
+                  style={styles.closeButton}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="close" size={24} color="#8F9BB3" />
+                </TouchableOpacity>
+              </View>
+
+              {loadingMembers ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color="#6B8BFF" />
+                </View>
+              ) : (
+                <FlatList
+                  data={groupMembers}
+                  renderItem={renderGroupMember}
+                  keyExtractor={(item) => item.id}
+                  contentContainerStyle={styles.membersList}
+                  showsVerticalScrollIndicator={false}
+                  ListEmptyComponent={
+                    <View style={styles.emptyContainer}>
+                      <Ionicons name="people" size={50} color="#DFE3EB" />
+                      <Text style={styles.emptyText}>No hay miembros</Text>
+                    </View>
+                  }
+                />
+              )}
+
+              {selectedGroup?.is_admin && (
+                <TouchableOpacity style={styles.addMembersButton} activeOpacity={0.7}>
+                  <Ionicons name="person-add" size={20} color="#FFFFFF" />
+                  <Text style={styles.addMembersText}>Añadir miembros</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
         </TouchableWithoutFeedback>
       </Modal>
     </SafeAreaView>
@@ -954,6 +1426,14 @@ const styles = StyleSheet.create({
     maxHeight: "85%",
     width: "100%",
   },
+  chatModal: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    height: "90%",
+    width: "100%",
+  },
   usersModal: {
     backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 28,
@@ -968,6 +1448,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     padding: 24,
     maxHeight: "85%",
+    width: "100%",
+  },
+  membersModal: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 24,
+    maxHeight: "70%",
     width: "100%",
   },
   postModal: {
@@ -988,6 +1476,16 @@ const styles = StyleSheet.create({
     borderBottomColor: "#F1F4F8",
     paddingBottom: 16,
   },
+  chatModalTitle: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  chatGroupAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginRight: 10,
+  },
   modalTitle: {
     fontSize: 22,
     fontWeight: "700",
@@ -1003,6 +1501,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   commentsList: {
+    paddingBottom: 16,
+  },
+  messagesList: {
+    paddingVertical: 16,
+    flexGrow: 1,
+  },
+  membersList: {
     paddingBottom: 16,
   },
   commentCard: {
@@ -1053,7 +1558,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: "#F7F9FC",
     borderRadius: 24,
-    padding: 14,
+    padding: 12,
     marginTop: 14,
     borderWidth: 1,
     borderColor: "#EEF2FF",
@@ -1111,9 +1616,21 @@ const styles = StyleSheet.create({
     padding: 16,
     fontSize: 16,
     color: "#2E3A59",
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "#EEF2FF",
+  },
+  groupDescriptionInput: {
+    backgroundColor: "#F7F9FC",
+    borderRadius: 16,
+    padding: 16,
+    fontSize: 16,
+    color: "#2E3A59",
     marginBottom: 20,
     borderWidth: 1,
     borderColor: "#EEF2FF",
+    height: 100,
+    textAlignVertical: "top",
   },
   sectionTitle: {
     fontSize: 14,
@@ -1236,11 +1753,18 @@ const styles = StyleSheet.create({
     padding: 40,
     marginTop: 30,
   },
+  emptyMessagesContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 40,
+  },
   emptyText: {
     color: "#2E3A59",
     fontSize: 18,
     fontWeight: "600",
     marginBottom: 10,
+    marginTop: 16,
   },
   emptySubtext: {
     color: "#8F9BB3",
@@ -1274,6 +1798,195 @@ const styles = StyleSheet.create({
     marginTop: 16,
     textAlign: "center",
     lineHeight: 22,
+  },
+  // Estilos para grupos
+  groupCard: {
+    backgroundColor: "#FFFFFF",
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 16,
+    padding: 18,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 3,
+    borderWidth: 1,
+    borderColor: "#F1F4F8",
+  },
+  groupCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  groupAvatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    marginRight: 14,
+    backgroundColor: "#EEF2FF",
+  },
+  groupInfo: {
+    flex: 1,
+  },
+  groupName: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: "#2E3A59",
+    letterSpacing: -0.3,
+  },
+  groupMembers: {
+    fontSize: 13,
+    color: "#8F9BB3",
+    marginTop: 4,
+  },
+  groupOptionsButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  groupDescription: {
+    fontSize: 15,
+    color: "#2E3A59",
+    lineHeight: 22,
+    marginBottom: 16,
+    letterSpacing: -0.2,
+  },
+  groupActions: {
+    flexDirection: "row",
+    borderTopWidth: 1,
+    borderTopColor: "#F1F4F8",
+    paddingTop: 14,
+    marginTop: 4,
+  },
+  groupActionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginRight: 24,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  groupActionText: {
+    fontSize: 14,
+    color: "#6B8BFF",
+    marginLeft: 8,
+    fontWeight: "500",
+  },
+  // Estilos para mensajes de chat
+  messageCard: {
+    flexDirection: "row",
+    marginVertical: 8,
+    paddingHorizontal: 12,
+    maxWidth: "80%",
+  },
+  userMessage: {
+    alignSelf: "flex-end",
+  },
+  otherMessage: {
+    alignSelf: "flex-start",
+  },
+  messageAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    marginRight: 8,
+  },
+  messageContent: {
+    padding: 12,
+    borderRadius: 18,
+    maxWidth: "100%",
+  },
+  userMessageContent: {
+    backgroundColor: "#EEF2FF",
+    borderBottomRightRadius: 4,
+  },
+  otherMessageContent: {
+    backgroundColor: "#F7F9FC",
+    borderBottomLeftRadius: 4,
+  },
+  messageName: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#2E3A59",
+    marginBottom: 4,
+  },
+  messageText: {
+    fontSize: 15,
+    color: "#2E3A59",
+    lineHeight: 22,
+  },
+  messageTime: {
+    fontSize: 11,
+    color: "#8F9BB3",
+    alignSelf: "flex-end",
+    marginTop: 6,
+  },
+  sendButton: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  // Estilos para miembros de grupos
+  memberItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F4F8",
+  },
+  memberInfo: {
+    flex: 1,
+    marginLeft: 14,
+  },
+  memberName: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#2E3A59",
+  },
+  memberRole: {
+    fontSize: 13,
+    color: "#8F9BB3",
+    marginTop: 2,
+  },
+  memberAction: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F7F9FC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  currentUserLabel: {
+    fontSize: 13,
+    color: "#6B8BFF",
+    fontWeight: "500",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: "#EEF2FF",
+    borderRadius: 12,
+  },
+  addMembersButton: {
+    flexDirection: "row",
+    backgroundColor: "#6B8BFF",
+    padding: 14,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 16,
+    shadowColor: "#6B8BFF",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  addMembersText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "600",
+    marginLeft: 8,
   },
 });
 
