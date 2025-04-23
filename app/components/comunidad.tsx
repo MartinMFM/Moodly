@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -54,6 +54,9 @@ const Comunidad = ({ user }) => {
   const [groupMembers, setGroupMembers] = useState([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingMembers, setLoadingMembers] = useState(false);
+  
+  // Referencia para el FlatList de mensajes
+  const messagesListRef = useRef(null);
   
   // Custom hooks
   const {
@@ -130,7 +133,10 @@ const Comunidad = ({ user }) => {
       setLoadingMessages(true);
       try {
         const messages = await fetchGroupMessages(groupId);
-        setGroupMessages(messages);
+        // Ordenamos los mensajes por fecha de creación (más antiguos primero)
+        setGroupMessages(messages.sort((a, b) => 
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        ));
       } catch (err) {
         Alert.alert("Error", "No se pudieron cargar los mensajes del grupo");
       } finally {
@@ -311,6 +317,10 @@ const Comunidad = ({ user }) => {
       await sendGroupMessage(selectedGroup.id, user.id, newGroupMessage);
       setNewGroupMessage("");
       await loadGroupMessages(selectedGroup.id);
+      // Desplazar al final automáticamente después de enviar un mensaje
+      setTimeout(() => {
+        messagesListRef.current?.scrollToEnd({ animated: true });
+      }, 100);
     } catch (error) {
       Alert.alert("Error", "No se pudo enviar el mensaje");
     }
@@ -1091,13 +1101,20 @@ const Comunidad = ({ user }) => {
                 </View>
               ) : (
                 <FlatList
+                  ref={messagesListRef}
                   data={groupMessages}
                   renderItem={renderGroupMessage}
                   keyExtractor={(item) => item.id}
                   contentContainerStyle={styles.messagesList}
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
-                  inverted
+                  inverted={false}
+                  onContentSizeChange={() => {
+                    messagesListRef.current?.scrollToEnd({ animated: true });
+                  }}
+                  onLayout={() => {
+                    messagesListRef.current?.scrollToEnd({ animated: true });
+                  }}
                   ListEmptyComponent={
                     <View style={styles.emptyMessagesContainer}>
                       <Ionicons name="chatbubble-outline" size={50} color="#DFE3EB" />
@@ -1433,6 +1450,8 @@ const styles = StyleSheet.create({
     padding: 24,
     height: "90%",
     width: "100%",
+    display: "flex",
+    flexDirection: "column",
   },
   usersModal: {
     backgroundColor: "#FFFFFF",
@@ -1506,6 +1525,7 @@ const styles = StyleSheet.create({
   messagesList: {
     paddingVertical: 16,
     flexGrow: 1,
+    paddingBottom: 10, // Espacio adicional al final
   },
   membersList: {
     paddingBottom: 16,
@@ -1838,14 +1858,7 @@ const styles = StyleSheet.create({
   groupMembers: {
     fontSize: 13,
     color: "#8F9BB3",
-    marginTop: 4,
-  },
-  groupOptionsButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
+    marginTop: 2,
   },
   groupDescription: {
     fontSize: 15,
@@ -1859,7 +1872,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "#F1F4F8",
     paddingTop: 14,
-    marginTop: 4,
   },
   groupActionButton: {
     flexDirection: "row",
@@ -1867,17 +1879,27 @@ const styles = StyleSheet.create({
     marginRight: 24,
     paddingVertical: 8,
     paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: "#F7F9FC",
   },
   groupActionText: {
     fontSize: 14,
     color: "#6B8BFF",
-    marginLeft: 8,
+    marginLeft: 6,
     fontWeight: "500",
   },
-  // Estilos para mensajes de chat
+  groupOptionsButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F7F9FC",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // Estilos para mensajes
   messageCard: {
     flexDirection: "row",
-    marginVertical: 8,
+    marginVertical: 6,
     paddingHorizontal: 12,
     maxWidth: "80%",
   },
@@ -1891,15 +1913,15 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    marginRight: 8,
+    marginRight: 10,
   },
   messageContent: {
     padding: 12,
-    borderRadius: 18,
+    borderRadius: 16,
     maxWidth: "100%",
   },
   userMessageContent: {
-    backgroundColor: "#EEF2FF",
+    backgroundColor: "#6B8BFF",
     borderBottomRightRadius: 4,
   },
   otherMessageContent: {
@@ -1915,25 +1937,19 @@ const styles = StyleSheet.create({
   messageText: {
     fontSize: 15,
     color: "#2E3A59",
-    lineHeight: 22,
+    lineHeight: 20,
   },
   messageTime: {
     fontSize: 11,
     color: "#8F9BB3",
     alignSelf: "flex-end",
-    marginTop: 6,
+    marginTop: 4,
   },
-  sendButton: {
-    width: 40,
-    height: 40,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  // Estilos para miembros de grupos
+  // Estilos para miembros
   memberItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
+    paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: "#F1F4F8",
   },
@@ -1945,6 +1961,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     color: "#2E3A59",
+    letterSpacing: -0.3,
   },
   memberRole: {
     fontSize: 13,
@@ -1952,41 +1969,44 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   memberAction: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#F7F9FC",
-    alignItems: "center",
-    justifyContent: "center",
+    padding: 6,
   },
   currentUserLabel: {
     fontSize: 13,
     color: "#6B8BFF",
-    fontWeight: "500",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    fontWeight: "600",
     backgroundColor: "#EEF2FF",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
     borderRadius: 12,
   },
   addMembersButton: {
-    flexDirection: "row",
     backgroundColor: "#6B8BFF",
     padding: 14,
     borderRadius: 16,
     alignItems: "center",
-    justifyContent: "center",
-    marginTop: 16,
     shadowColor: "#6B8BFF",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
+    flexDirection: "row",
+    justifyContent: "center",
   },
   addMembersText: {
     color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "600",
+    letterSpacing: -0.2,
     marginLeft: 8,
+  },
+  sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#F0F3FA",
+    alignItems: "center",
+    justifyContent: "center",
   },
 });
 
