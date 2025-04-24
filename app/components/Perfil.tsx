@@ -16,6 +16,7 @@ import { supabase } from "../utils/supabase";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { subirDatosBasicos } from "../utils/subirDatosSupabase";
+import { useAvatarUpload } from "./perfil/hooks/useAvatarUpload";
 
 // Definir interfaz para el perfil
 interface ProfileData {
@@ -38,6 +39,7 @@ const Perfil = () => {
     minutesPracticed: 0,
     favoriteActivity: "Meditación",
   });
+  const { uploadAvatar, isUploading: isAvatarUploading } = useAvatarUpload();
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -104,9 +106,24 @@ const Perfil = () => {
     ]);
   };
 
-  const handleEditProfile = () => {
-    // Aquí iría la navegación a la pantalla de edición de perfil
-    Alert.alert("Editar perfil", "Esta funcionalidad estará disponible pronto");
+  const handleEditProfile = async () => {
+    if (!user?.id) return;
+
+    try {
+      const avatarUrl = await uploadAvatar(user.id);
+
+      if (avatarUrl) {
+        // Actualiza el estado local inmediatamente
+        setProfile((prev) => ({
+          ...prev,
+          avatar_url: avatarUrl,
+        }));
+
+        Alert.alert("Éxito", "Avatar actualizado correctamente");
+      }
+    } catch (error: any) {
+      Alert.alert("Error", error.message || "No se pudo actualizar el avatar");
+    }
   };
 
   const handleSettings = async () => {
