@@ -24,8 +24,87 @@ import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useCommunity } from "./comunidad/hooks/useCommunity";
 import { useGroups } from "./comunidad/hooks/useGroups";
+import { useFriends } from "./comunidad/hooks/useFriends";
 
 const { width } = Dimensions.get("window");
+
+const AddFriendsModal = ({
+  visible,
+  onClose,
+  friendSearchQuery,
+  setFriendSearchQuery,
+  searchUsersFriends,
+  searchLoading,
+  searchResults,
+  renderUserSearchResult,
+}) => (
+  <Modal
+    visible={visible}
+    animationType="slide"
+    transparent={true}
+    onRequestClose={onClose}
+  >
+    <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.modalOverlay}
+      >
+        <View style={styles.usersModal}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Añadir amigos</Text>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeButton}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={24} color="#8F9BB3" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.searchContainer}>
+            <Ionicons name="search-outline" size={20} color="#A0A0A0" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Buscar por nombre o email"
+              value={friendSearchQuery}
+              onChangeText={(text) => {
+                setFriendSearchQuery(text);
+                if (text.length >= 3) {
+                  searchUsersFriends(text);
+                } else {
+                  searchUsersFriends("");
+                }
+              }}
+              placeholderTextColor="#A0A0A0"
+              autoFocus
+              returnKeyType="search"
+            />
+          </View>
+
+          {searchLoading ? (
+            <ActivityIndicator size="large" color="#6B8BFF" />
+          ) : searchResults.length > 0 ? (
+            <FlatList
+              data={searchResults}
+              renderItem={renderUserSearchResult}
+              keyExtractor={(item) => item.id}
+              keyboardShouldPersistTaps="handled"
+            />
+          ) : (
+            <View style={styles.emptyState}>
+              <Ionicons name="people-outline" size={48} color="#8F9BB3" />
+              <Text style={styles.emptyText}>
+                {friendSearchQuery
+                  ? "No se encontraron usuarios"
+                  : "Busca amigos por nombre o email"}
+              </Text>
+            </View>
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </TouchableWithoutFeedback>
+  </Modal>
+);
 
 const Comunidad = ({ user }) => {
   console.log("User object:", user);
@@ -54,10 +133,12 @@ const Comunidad = ({ user }) => {
   const [groupMembers, setGroupMembers] = useState([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingMembers, setLoadingMembers] = useState(false);
-  
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [friendSearchQuery, setFriendSearchQuery] = useState("");
+
   // Referencia para el FlatList de mensajes
   const messagesListRef = useRef(null);
-  
+
   // Custom hooks
   const {
     posts,
@@ -70,14 +151,14 @@ const Comunidad = ({ user }) => {
     fetchComments,
     fetchCommentCounts,
   } = useCommunity();
-  
+
   const {
     userGroups,
     loading: loadingGroups,
     error: groupsError,
     availableUsers,
-    fetchAvailableUsers,
     searchUsers,
+    fetchAvailableUsers,
     createGroup,
     fetchUserGroups,
     leaveGroup,
@@ -85,7 +166,20 @@ const Comunidad = ({ user }) => {
     sendGroupMessage,
     fetchGroupMembers,
   } = useGroups();
-  
+
+  // Hook de amigos
+  const {
+    friends,
+    friendRequests,
+    loading: loadingFriends,
+    searchUsersFriends,
+    searchResults,
+    searchLoading,
+    sendFriendRequest,
+    respondToRequest,
+    loadFriendsData,
+  } = useFriends(user?.id);
+
   // Función para obtener el avatar del usuario
   const getUserAvatar = useCallback(() => {
     // Verifica si el usuario actual tiene posts con avatar
@@ -129,14 +223,18 @@ const Comunidad = ({ user }) => {
   const loadGroupMessages = useCallback(
     async (groupId) => {
       if (!groupId) return;
-      
+
       setLoadingMessages(true);
       try {
         const messages = await fetchGroupMessages(groupId);
         // Ordenamos los mensajes por fecha de creación (más antiguos primero)
-        setGroupMessages(messages.sort((a, b) => 
-          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-        ));
+        setGroupMessages(
+          messages.sort(
+            (a, b) =>
+              new Date(a.created_at).getTime() -
+              new Date(b.created_at).getTime()
+          )
+        );
       } catch (err) {
         Alert.alert("Error", "No se pudieron cargar los mensajes del grupo");
       } finally {
@@ -150,7 +248,7 @@ const Comunidad = ({ user }) => {
   const loadGroupMembers = useCallback(
     async (groupId) => {
       if (!groupId) return;
-      
+
       setLoadingMembers(true);
       try {
         const members = await fetchGroupMembers(groupId);
@@ -196,12 +294,14 @@ const Comunidad = ({ user }) => {
       loadUsers();
     }
   }, [showNewGroupModal]);
-  
+
   // Filtrar usuarios al buscar
   useEffect(() => {
-    setFilteredUsers(searchUsers(searchQuery, availableUsers));
+    // Asegurarse de que filteredUsers sea siempre un array
+    const result = searchUsers(searchQuery, availableUsers);
+    setFilteredUsers(Array.isArray(result) ? result : []);
   }, [searchQuery, availableUsers]);
-  
+
   // Cargar grupos del usuario cuando se cambia a la pestaña de chats
   useEffect(() => {
     if (activeTab === "chats" && user) {
@@ -266,24 +366,24 @@ const Comunidad = ({ user }) => {
       );
       return;
     }
-  
+
     try {
       const newGroup = await createGroup(
-        groupName, 
-        groupDescription, 
-        user.id, 
+        groupName,
+        groupDescription,
+        user.id,
         selectedUsers
       );
-      
+
       if (newGroup) {
         // Recargar la lista de grupos después de crear uno nuevo
         await fetchUserGroups(user.id);
-        
+
         Alert.alert(
           "Grupo creado",
           `"${groupName}" creado con ${selectedUsers.length + 1} miembros`
         );
-  
+
         setShowNewGroupModal(false);
         setGroupName("");
         setGroupDescription("");
@@ -291,17 +391,20 @@ const Comunidad = ({ user }) => {
       }
     } catch (error) {
       console.error("Error al crear grupo:", error);
-      
+
       // Si el error es de restricción única, muestra un mensaje más amigable
       if (error.message && error.message.includes("duplicate key value")) {
-        Alert.alert("Error", "Hubo un problema al agregar algunos miembros al grupo. El grupo se creó, pero puede que no todos los miembros se hayan añadido correctamente.");
-        
+        Alert.alert(
+          "Error",
+          "Hubo un problema al agregar algunos miembros al grupo. El grupo se creó, pero puede que no todos los miembros se hayan añadido correctamente."
+        );
+
         // Cerrar modal y reiniciar valores
         setShowNewGroupModal(false);
         setGroupName("");
         setGroupDescription("");
         setSelectedUsers([]);
-        
+
         // Recargar grupos
         await fetchUserGroups(user.id);
       } else {
@@ -325,7 +428,7 @@ const Comunidad = ({ user }) => {
       Alert.alert("Error", "No se pudo enviar el mensaje");
     }
   };
-  
+
   // Función para salir de un grupo
   const handleLeaveGroup = async (groupId) => {
     Alert.alert(
@@ -333,8 +436,8 @@ const Comunidad = ({ user }) => {
       "¿Estás seguro de que quieres salir de este grupo?",
       [
         { text: "Cancelar", style: "cancel" },
-        { 
-          text: "Salir", 
+        {
+          text: "Salir",
           style: "destructive",
           onPress: async () => {
             const success = await leaveGroup(groupId, user.id);
@@ -342,8 +445,8 @@ const Comunidad = ({ user }) => {
               // Recargar la lista de grupos
               await fetchUserGroups(user.id);
             }
-          }
-        }
+          },
+        },
       ]
     );
   };
@@ -356,11 +459,33 @@ const Comunidad = ({ user }) => {
     );
   };
 
+  const handleSendFriendRequest = async (friendId) => {
+    const success = await sendFriendRequest(friendId);
+    if (success) {
+      Alert.alert(
+        "Solicitud enviada",
+        "Tu solicitud de amistad ha sido enviada"
+      );
+      setFriendSearchQuery("");
+      setSearchResults([]);
+    }
+  };
+
+  const handleRespondToRequest = async (requestId, accept) => {
+    const success = await respondToRequest(requestId, accept);
+    if (success) {
+      Alert.alert(
+        accept ? "Solicitud aceptada" : "Solicitud rechazada",
+        accept ? "Ahora son amigos" : "Solicitud rechazada"
+      );
+    }
+  };
+
   // Componentes de renderizado
   const renderPost = useCallback(
     ({ item, index }) => (
-      <Animated.View 
-        style={styles.postCard} 
+      <Animated.View
+        style={styles.postCard}
         entering={FadeInDown.duration(400).delay(index * 100)}
       >
         <View style={styles.postHeader}>
@@ -421,7 +546,7 @@ const Comunidad = ({ user }) => {
 
   const renderComment = useCallback(
     ({ item, index }) => (
-      <Animated.View 
+      <Animated.View
         style={styles.commentCard}
         entering={FadeIn.duration(300).delay(index * 50)}
       >
@@ -480,130 +605,244 @@ const Comunidad = ({ user }) => {
     ),
     [selectedUsers]
   );
-  
+
   // Renderizar un grupo en la lista
-  const renderGroupItem = useCallback(({ item, index }) => (
-    <Animated.View 
-      style={styles.groupCard}
-      entering={FadeInDown.duration(400).delay(index * 100)}
-    >
-      <View style={styles.groupCardHeader}>
-        <Image
-          source={{ uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png" }}
-          style={styles.groupAvatar}
-        />
-        <View style={styles.groupInfo}>
-          <Text style={styles.groupName}>{item.name}</Text>
-          <Text style={styles.groupMembers}>
-            {item.is_admin ? "Administrador • " : ""}
-            Creado el {new Date(item.created_at).toLocaleDateString()}
-          </Text>
+  const renderGroupItem = useCallback(
+    ({ item, index }) => (
+      <Animated.View
+        style={styles.groupCard}
+        entering={FadeInDown.duration(400).delay(index * 100)}
+      >
+        <View style={styles.groupCardHeader}>
+          <Image
+            source={{
+              uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+            }}
+            style={styles.groupAvatar}
+          />
+          <View style={styles.groupInfo}>
+            <Text style={styles.groupName}>{item.name}</Text>
+            <Text style={styles.groupMembers}>
+              {item.is_admin ? "Administrador • " : ""}
+              Creado el {new Date(item.created_at).toLocaleDateString()}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.groupOptionsButton}
+            onPress={() => handleLeaveGroup(item.id)}
+          >
+            <Ionicons name="ellipsis-vertical" size={20} color="#8F9BB3" />
+          </TouchableOpacity>
         </View>
-        
-        <TouchableOpacity
-          style={styles.groupOptionsButton}
-          onPress={() => handleLeaveGroup(item.id)}
-        >
-          <Ionicons name="ellipsis-vertical" size={20} color="#8F9BB3" />
-        </TouchableOpacity>
-      </View>
-      
-      {item.description && (
-        <Text style={styles.groupDescription}>{item.description}</Text>
-      )}
-      
-      <View style={styles.groupActions}>
-        <TouchableOpacity 
-          style={styles.groupActionButton}
-          onPress={() => {
-            setSelectedGroup(item);
-            setShowGroupChatModal(true);
-          }}
-        >
-          <Ionicons name="chatbubble-outline" size={20} color="#6B8BFF" />
-          <Text style={styles.groupActionText}>Chat</Text>
-        </TouchableOpacity>
-        
-        <TouchableOpacity 
-          style={styles.groupActionButton}
-          onPress={() => {
-            setSelectedGroup(item);
-            setShowGroupMembersModal(true);
-          }}
-        >
-          <Ionicons name="people-outline" size={20} color="#6B8BFF" />
-          <Text style={styles.groupActionText}>Miembros</Text>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  ), []);
+
+        {item.description && (
+          <Text style={styles.groupDescription}>{item.description}</Text>
+        )}
+
+        <View style={styles.groupActions}>
+          <TouchableOpacity
+            style={styles.groupActionButton}
+            onPress={() => {
+              setSelectedGroup(item);
+              setShowGroupChatModal(true);
+            }}
+          >
+            <Ionicons name="chatbubble-outline" size={20} color="#6B8BFF" />
+            <Text style={styles.groupActionText}>Chat</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.groupActionButton}
+            onPress={() => {
+              setSelectedGroup(item);
+              setShowGroupMembersModal(true);
+            }}
+          >
+            <Ionicons name="people-outline" size={20} color="#6B8BFF" />
+            <Text style={styles.groupActionText}>Miembros</Text>
+          </TouchableOpacity>
+        </View>
+      </Animated.View>
+    ),
+    []
+  );
 
   // Renderizar un mensaje de grupo
-  const renderGroupMessage = useCallback(({ item, index }) => (
-    <Animated.View 
-      style={[
-        styles.messageCard,
-        item.user_id === user.id ? styles.userMessage : styles.otherMessage
-      ]}
-      entering={FadeIn.duration(300).delay(index * 50)}
-    >
-      {item.user_id !== user.id && (
-        <Image
-          source={{
-            uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
-          }}
-          style={styles.messageAvatar}
-        />
-      )}
-      
-      <View 
+  const renderGroupMessage = useCallback(
+    ({ item, index }) => (
+      <Animated.View
         style={[
-          styles.messageContent,
-          item.user_id === user.id ? styles.userMessageContent : styles.otherMessageContent
+          styles.messageCard,
+          item.user_id === user.id ? styles.userMessage : styles.otherMessage,
         ]}
+        entering={FadeIn.duration(300).delay(index * 50)}
       >
         {item.user_id !== user.id && (
-          <Text style={styles.messageName}>{item.user?.nombre || "Usuario"}</Text>
+          <Image
+            source={{
+              uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+            }}
+            style={styles.messageAvatar}
+          />
         )}
-        
-        <Text style={styles.messageText}>{item.content}</Text>
-        
-        <Text style={styles.messageTime}>
-          {new Date(item.created_at).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-        </Text>
-      </View>
-    </Animated.View>
-  ), [user.id]);
+
+        <View
+          style={[
+            styles.messageContent,
+            item.user_id === user.id
+              ? styles.userMessageContent
+              : styles.otherMessageContent,
+          ]}
+        >
+          {item.user_id !== user.id && (
+            <Text style={styles.messageName}>
+              {item.user?.nombre || "Usuario"}
+            </Text>
+          )}
+
+          <Text style={styles.messageText}>{item.content}</Text>
+
+          <Text style={styles.messageTime}>
+            {new Date(item.created_at).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </Text>
+        </View>
+      </Animated.View>
+    ),
+    [user.id]
+  );
 
   // Renderizar un miembro del grupo
-  const renderGroupMember = useCallback(({ item }) => (
-    <View style={styles.memberItem}>
-      <Image
-        source={{
-          uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png",
-        }}
-        style={styles.smallAvatar}
-      />
-      
-      <View style={styles.memberInfo}>
-        <Text style={styles.memberName}>{item.nombre || "Usuario"}</Text>
-        <Text style={styles.memberRole}>
-          {item.is_admin ? "Administrador" : "Miembro"}
-        </Text>
+  const renderGroupMember = useCallback(
+    ({ item }) => (
+      <View style={styles.memberItem}>
+        <Image
+          source={{
+            uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+          }}
+          style={styles.smallAvatar}
+        />
+
+        <View style={styles.memberInfo}>
+          <Text style={styles.memberName}>{item.nombre || "Usuario"}</Text>
+          <Text style={styles.memberRole}>
+            {item.is_admin ? "Administrador" : "Miembro"}
+          </Text>
+        </View>
+
+        {item.id === user.id ? (
+          <Text style={styles.currentUserLabel}>Tú</Text>
+        ) : (
+          <TouchableOpacity style={styles.memberAction}>
+            <Ionicons name="chatbubble-outline" size={22} color="#6B8BFF" />
+          </TouchableOpacity>
+        )}
       </View>
-      
-      {item.id === user.id ? (
-        <Text style={styles.currentUserLabel}>Tú</Text>
-      ) : (
-        <TouchableOpacity style={styles.memberAction}>
-          <Ionicons name="chatbubble-outline" size={22} color="#6B8BFF" />
-        </TouchableOpacity>
-      )}
-    </View>
-  ), [user.id]);
+    ),
+    [user.id]
+  );
+
+  // Renderizado de resultados de búsqueda de amigos
+  const renderUserSearchResult = useCallback(
+    ({ item }) => (
+      <TouchableOpacity
+        style={styles.userItem}
+        onPress={() => handleSendFriendRequest(item.id)}
+        activeOpacity={0.7}
+      >
+        <Image
+          source={{ uri: item.avatar_url || "https://i.imgur.com/mCHMpLT.png" }}
+          style={styles.smallAvatar}
+        />
+        <View style={styles.userInfo}>
+          <Text style={styles.userName}>{item.nombre}</Text>
+          <Text style={styles.userEmail}>{item.email}</Text>
+        </View>
+        <Ionicons name="person-add-outline" size={24} color="#6B8BFF" />
+      </TouchableOpacity>
+    ),
+    []
+  );
+
+  // Renderizado de solicitudes de amistad
+  const renderFriendRequest = useCallback(
+    ({ item }) => (
+      <View style={styles.friendRequestItem}>
+        <Image
+          source={{
+            uri: item.sender.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+          }}
+          style={styles.smallAvatar}
+        />
+        <View style={styles.friendRequestInfo}>
+          <Text style={styles.userName}>{item.sender.nombre}</Text>
+          <Text style={styles.requestText}>Quiere ser tu amigo</Text>
+          <Text style={styles.requestTime}>
+            {new Date(item.created_at).toLocaleDateString()}
+          </Text>
+        </View>
+        <View style={styles.friendRequestActions}>
+          <TouchableOpacity
+            style={styles.acceptButton}
+            onPress={() => handleRespondToRequest(item.id, true)}
+          >
+            <Ionicons name="checkmark" size={20} color="white" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.rejectButton}
+            onPress={() => handleRespondToRequest(item.id, false)}
+          >
+            <Ionicons name="close" size={20} color="white" />
+          </TouchableOpacity>
+        </View>
+      </View>
+    ),
+    []
+  );
+
+  const NotificationsModal = () => (
+    <Modal
+      visible={showNotifications}
+      animationType="slide"
+      transparent={true}
+      onRequestClose={() => setShowNotifications(false)}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={[styles.usersModal, { height: "50%" }]}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Solicitudes de amistad</Text>
+            <TouchableOpacity
+              onPress={() => setShowNotifications(false)}
+              style={styles.closeButton}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="close" size={24} color="#8F9BB3" />
+            </TouchableOpacity>
+          </View>
+
+          {loadingFriends ? (
+            <ActivityIndicator size="large" color="#6B8BFF" />
+          ) : friendRequests.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="notifications-off" size={48} color="#8F9BB3" />
+              <Text style={styles.emptyText}>
+                No tienes solicitudes pendientes
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={friendRequests}
+              renderItem={renderFriendRequest}
+              keyExtractor={(item) => item.id}
+            />
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
 
   // Render principal
   return (
@@ -624,6 +863,21 @@ const Comunidad = ({ user }) => {
             activeOpacity={0.7}
           >
             <Ionicons name="person-add-outline" size={22} color="#2E3A59" />
+          </TouchableOpacity>
+          {/* boton de notificaciones */}
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={() => setShowNotifications(true)}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="notifications-outline" size={22} color="#2E3A59" />
+            {friendRequests.length > 0 && (
+              <View style={styles.notificationBadge}>
+                <Text style={styles.notificationBadgeText}>
+                  {friendRequests.length}
+                </Text>
+              </View>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -753,9 +1007,7 @@ const Comunidad = ({ user }) => {
             </View>
           ) : groupsError ? (
             <View style={styles.errorContainer}>
-              <Text style={styles.errorText}>
-                Error al cargar tus grupos
-              </Text>
+              <Text style={styles.errorText}>Error al cargar tus grupos</Text>
               <TouchableOpacity onPress={() => fetchUserGroups(user.id)}>
                 <Text style={styles.retryText}>Reintentar</Text>
               </TouchableOpacity>
@@ -882,7 +1134,7 @@ const Comunidad = ({ user }) => {
                 onChangeText={setGroupName}
                 returnKeyType="next"
               />
-              
+
               <TextInput
                 style={styles.groupDescriptionInput}
                 placeholder="Descripción (opcional)"
@@ -910,10 +1162,14 @@ const Comunidad = ({ user }) => {
               </View>
 
               {loading ? (
-                <ActivityIndicator size="large" color="#6B8BFF" style={{ marginTop: 20 }} />
+                <ActivityIndicator
+                  size="large"
+                  color="#6B8BFF"
+                  style={{ marginTop: 20 }}
+                />
               ) : (
                 <FlatList
-                  data={filteredUsers.filter(u => u.id !== user.id)} // Excluye al usuario actual
+                  data={filteredUsers.filter((u) => u.id !== user.id)} // Excluye al usuario actual
                   renderItem={renderUserItem}
                   keyExtractor={(item) => item.id}
                   contentContainerStyle={styles.groupUsersList}
@@ -923,7 +1179,9 @@ const Comunidad = ({ user }) => {
                     <View style={styles.emptyContainer}>
                       <Ionicons name="people" size={40} color="#DFE3EB" />
                       <Text style={styles.emptyListText}>
-                        {searchQuery ? "No se encontraron usuarios" : "No hay usuarios disponibles"}
+                        {searchQuery
+                          ? "No se encontraron usuarios"
+                          : "No hay usuarios disponibles"}
                       </Text>
                     </View>
                   }
@@ -939,61 +1197,13 @@ const Comunidad = ({ user }) => {
                 disabled={!groupName}
                 activeOpacity={0.7}
               >
-                <Text style={styles.createGroupButtonText}>
-                  Crear grupo
-                </Text>
+                <Text style={styles.createGroupButtonText}>Crear grupo</Text>
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
-      {/* Modal para añadir amigos */}
-      <Modal
-        visible={showAddFriendsModal}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setShowAddFriendsModal(false)}
-      >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            style={styles.modalOverlay}
-          >
-            <View style={styles.usersModal}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Añadir amigos</Text>
-                <TouchableOpacity
-                  onPress={() => setShowAddFriendsModal(false)}
-                  style={styles.closeButton}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="close" size={24} color="#8F9BB3" />
-                </TouchableOpacity>
-              </View>
 
-              {/* Buscador */}
-              <View style={styles.searchContainer}>
-                <Ionicons name="search-outline" size={20} color="#A0A0A0" />
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder="Buscar personas..."
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                  placeholderTextColor="#A0A0A0"
-                />
-              </View>
-
-              {/* Mensaje de que la funcionalidad está en desarrollo */}
-              <View style={styles.developmentContainer}>
-                <Ionicons name="construct-outline" size={50} color="#8F9BB3" />
-                <Text style={styles.developmentText}>
-                  Funcionalidad de amigos en desarrollo
-                </Text>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </TouchableWithoutFeedback>
-      </Modal>
       {/* Modal para nuevo post */}
       <Modal
         visible={showNewPostModal}
@@ -1062,7 +1272,7 @@ const Comunidad = ({ user }) => {
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
-      
+
       {/* Modal para chat de grupo */}
       <Modal
         visible={showGroupChatModal}
@@ -1079,8 +1289,10 @@ const Comunidad = ({ user }) => {
               <View style={styles.modalHeader}>
                 <View style={styles.chatModalTitle}>
                   <Image
-                    source={{ 
-                      uri: selectedGroup?.avatar_url || "https://i.imgur.com/mCHMpLT.png" 
+                    source={{
+                      uri:
+                        selectedGroup?.avatar_url ||
+                        "https://i.imgur.com/mCHMpLT.png",
                     }}
                     style={styles.chatGroupAvatar}
                   />
@@ -1117,7 +1329,11 @@ const Comunidad = ({ user }) => {
                   }}
                   ListEmptyComponent={
                     <View style={styles.emptyMessagesContainer}>
-                      <Ionicons name="chatbubble-outline" size={50} color="#DFE3EB" />
+                      <Ionicons
+                        name="chatbubble-outline"
+                        size={50}
+                        color="#DFE3EB"
+                      />
                       <Text style={styles.emptyText}>No hay mensajes aún</Text>
                       <Text style={styles.emptySubtext}>
                         ¡Sé el primero en enviar un mensaje!
@@ -1155,7 +1371,7 @@ const Comunidad = ({ user }) => {
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
-      
+
       {/* Modal para ver miembros del grupo */}
       <Modal
         visible={showGroupMembersModal}
@@ -1198,7 +1414,10 @@ const Comunidad = ({ user }) => {
               )}
 
               {selectedGroup?.is_admin && (
-                <TouchableOpacity style={styles.addMembersButton} activeOpacity={0.7}>
+                <TouchableOpacity
+                  style={styles.addMembersButton}
+                  activeOpacity={0.7}
+                >
                   <Ionicons name="person-add" size={20} color="#FFFFFF" />
                   <Text style={styles.addMembersText}>Añadir miembros</Text>
                 </TouchableOpacity>
@@ -1207,6 +1426,21 @@ const Comunidad = ({ user }) => {
           </View>
         </TouchableWithoutFeedback>
       </Modal>
+      <AddFriendsModal
+        visible={showAddFriendsModal}
+        onClose={() => {
+          setShowAddFriendsModal(false);
+          setFriendSearchQuery("");
+          searchUsersFriends("");
+        }}
+        friendSearchQuery={friendSearchQuery}
+        setFriendSearchQuery={setFriendSearchQuery}
+        searchUsersFriends={searchUsersFriends}
+        searchLoading={searchLoading}
+        searchResults={searchResults}
+        renderUserSearchResult={renderUserSearchResult}
+      />
+      <NotificationsModal />
     </SafeAreaView>
   );
 };
@@ -1791,7 +2025,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     textAlign: "center",
     lineHeight: 22,
-    maxWidth: '80%',
+    maxWidth: "80%",
   },
   noCommentsText: {
     textAlign: "center",
@@ -2007,6 +2241,97 @@ const styles = StyleSheet.create({
     backgroundColor: "#F0F3FA",
     alignItems: "center",
     justifyContent: "center",
+  },
+  userItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F4F8",
+  },
+  userInfo: {
+    flex: 1,
+    marginLeft: 15,
+  },
+  userName: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#2E3A59",
+  },
+  userEmail: {
+    fontSize: 14,
+    color: "#8F9BB3",
+    marginTop: 2,
+  },
+  friendRequestItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 15,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F1F4F8",
+  },
+  friendRequestInfo: {
+    flex: 1,
+    marginLeft: 15,
+  },
+  requestText: {
+    fontSize: 14,
+    color: "#8F9BB3",
+    marginTop: 2,
+  },
+  requestTime: {
+    fontSize: 12,
+    color: "#8F9BB3",
+    marginTop: 4,
+  },
+  friendRequestActions: {
+    flexDirection: "row",
+  },
+  acceptButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#4CD964",
+    justifyContent: "center",
+    alignItems: "center",
+    marginLeft: 10,
+  },
+  rejectButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#FF3B30",
+    justifyContent: "center",
+    alignItems: "center",
+    marginLeft: 10,
+  },
+  emptyState: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 40,
+  },
+  emptyText: {
+    marginTop: 15,
+    fontSize: 16,
+    color: "#8F9BB3",
+    textAlign: "center",
+  },
+  notificationBadge: {
+    position: "absolute",
+    top: -5,
+    right: -5,
+    backgroundColor: "#FF3B30",
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  notificationBadgeText: {
+    color: "white",
+    fontSize: 12,
+    fontWeight: "bold",
   },
 });
 
