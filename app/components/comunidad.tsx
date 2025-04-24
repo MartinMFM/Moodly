@@ -170,6 +170,7 @@ const Comunidad = ({ user }) => {
   // Hook de amigos
   const {
     friends,
+    getFriendIds,
     friendRequests,
     loading: loadingFriends,
     searchUsersFriends,
@@ -284,16 +285,20 @@ const Comunidad = ({ user }) => {
     loadCommentCounts();
   }, [posts]);
 
-  // Cargar usuarios disponibles cuando se abre el modal de crear grupo
+  // Cargar amigos cuando se abre el modal de crear grupo
   useEffect(() => {
     if (showNewGroupModal) {
       const loadUsers = async () => {
-        const users = await fetchAvailableUsers();
+        console.log("friends:", friends);
+        // Pasar solo los IDs de amigos al fetchAvailableUsers
+        const friendIds = getFriendIds();
+        console.log("Friend IDs:", friendIds);
+        const users = await fetchAvailableUsers(friendIds);
         setFilteredUsers(users);
       };
       loadUsers();
     }
-  }, [showNewGroupModal]);
+  }, [showNewGroupModal, friends]);
 
   // Filtrar usuarios al buscar
   useEffect(() => {
@@ -1180,9 +1185,20 @@ const Comunidad = ({ user }) => {
                       <Ionicons name="people" size={40} color="#DFE3EB" />
                       <Text style={styles.emptyListText}>
                         {searchQuery
-                          ? "No se encontraron usuarios"
-                          : "No hay usuarios disponibles"}
+                          ? "No se encontraron amigos"
+                          : "No tienes amigos agregados aún"}
                       </Text>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setShowNewGroupModal(false);
+                          setShowAddFriendsModal(true);
+                        }}
+                        style={styles.addFriendsButton}
+                      >
+                        <Text style={styles.addFriendsButtonText}>
+                          Añadir amigos
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   }
                 />
@@ -2332,6 +2348,17 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 12,
     fontWeight: "bold",
+  },
+  addFriendsButton: {
+    marginTop: 15,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    backgroundColor: "#6B8BFF",
+    borderRadius: 20,
+  },
+  addFriendsButtonText: {
+    color: "#FFFFFF",
+    fontWeight: "600",
   },
 });
 

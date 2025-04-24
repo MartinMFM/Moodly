@@ -22,6 +22,8 @@ export const useFriends = (userId) => {
           id,
           status,
           created_at,
+          user_id,
+          friend_id,
           user:user_id(id, nombre, email, avatar_url),
           friend:friend_id(id, nombre, email, avatar_url)
         `
@@ -31,18 +33,29 @@ export const useFriends = (userId) => {
 
       if (friendsError) throw friendsError;
 
-      const formattedFriends = friendsData.map((item) =>
-        item.user_id === userId ? item.friend : item.user
-      );
+      // Formatear amigos para incluir tanto la relación como los datos del amigo
+      const formattedFriends = friendsData.map((item) => {
+        const isUserInitiator = item.user_id === userId;
+        return {
+          friendshipId: item.id,
+          friendId: isUserInitiator ? item.friend_id : item.user_id,
+          friendData: isUserInitiator ? item.friend : item.user,
+          createdAt: item.created_at,
+          isInitiator: isUserInitiator,
+        };
+      });
+
       setFriends(formattedFriends);
 
-      // Obtener solicitudes pendientes
+      // Obtener solicitudes pendientes (solo las recibidas por el usuario actual)
       const { data: requestsData, error: requestsError } = await supabase
         .from("friends")
         .select(
           `
           id,
           created_at,
+          user_id,
+          friend_id,
           sender:user_id(id, nombre, email, avatar_url)
         `
         )
@@ -50,7 +63,16 @@ export const useFriends = (userId) => {
         .eq("status", "pending");
 
       if (requestsError) throw requestsError;
-      setFriendRequests(requestsData);
+
+      // Formatear solicitudes de amistad
+      const formattedRequests = requestsData.map((request) => ({
+        id: request.id,
+        senderId: request.user_id,
+        senderData: request.sender,
+        createdAt: request.created_at,
+      }));
+
+      setFriendRequests(formattedRequests);
     } catch (err) {
       setError(err.message);
       console.error("Error loading friends data:", err);
@@ -58,6 +80,13 @@ export const useFriends = (userId) => {
       setLoading(false);
     }
   }, [userId]);
+
+  // Función para obtener solo los IDs de los amigos
+  const getFriendIds = useCallback(() => {
+    console.log("Obteniendo IDs de amigos...");
+    console.log("Lista de amigos:", friends);
+    return friends.map((friend) => friend.friendId);
+  }, [friends]);
 
   const searchUsersFriends = useCallback(
     async (query) => {
@@ -69,24 +98,17 @@ export const useFriends = (userId) => {
       setSearchLoading(true);
       try {
         // Obtener IDs de amigos/existing requests
-        const { data: existingConnections, error: connError } = await supabase
-          .from("friends")
-          .select("user_id, friend_id")
-          .or(`user_id.eq.${userId},friend_id.eq.${userId}`);
+        const friendIds = getFriendIds();
+        const requestIds = friendRequests.map((req) => req.senderId);
 
-        if (connError) throw connError;
-
-        const connectedUserIds = existingConnections.map((conn) =>
-          conn.user_id === userId ? conn.friend_id : conn.user_id
-        );
+        const allConnectedIds = [...friendIds, ...requestIds, userId];
 
         // Buscar usuarios no conectados
         const { data, error } = await supabase
           .from("usuarios")
           .select("id, nombre, email, avatar_url")
           .or(`nombre.ilike.%${query}%,email.ilike.%${query}%`)
-          .neq("id", userId)
-          .not("id", "in", `(${connectedUserIds.join(",")})`)
+          .not("id", "in", `(${allConnectedIds.join(",")})`)
           .limit(10);
 
         if (error) throw error;
@@ -98,7 +120,7 @@ export const useFriends = (userId) => {
         setSearchLoading(false);
       }
     },
-    [userId]
+    [userId, getFriendIds, friendRequests]
   );
 
   const sendFriendRequest = useCallback(
@@ -109,7 +131,7 @@ export const useFriends = (userId) => {
         // Verificar si ya existe una relación
         const { data: existing, error: existingError } = await supabase
           .from("friends")
-          .select("id, status")
+          .select("id, status, user_id, friend_id")
           .or(
             `and(user_id.eq.${userId},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${userId})`
           )
@@ -117,11 +139,13 @@ export const useFriends = (userId) => {
 
         if (existing) {
           if (existing.status === "pending") {
-            throw new Error(
-              "Ya existe una solicitud pendiente con este usuario"
-            );
+            if (existing.user_id === userId) {
+              throw new Error("Ya has enviado una solicitud a este usuario");
+            } else {
+              throw new Error("Este usuario ya te ha enviado una solicitud");
+            }
           }
-          throw new Error("Ya están conectados con este usuario");
+          throw new Error("Ya son amigos con este usuario");
         }
 
         const { error } = await supabase.from("friends").insert([
@@ -178,8 +202,8 @@ export const useFriends = (userId) => {
   }, [loadFriendsData]);
 
   return {
-    friends,
-    friendRequests,
+    friends, // Lista de amigos con estructura { friendshipId, friendId, friendData, createdAt, isInitiator }
+    friendRequests, // Solicitudes pendientes recibidas
     loading,
     error,
     searchUsersFriends,
@@ -188,5 +212,6 @@ export const useFriends = (userId) => {
     sendFriendRequest,
     respondToRequest,
     loadFriendsData,
+    getFriendIds, // Nueva función para obtener solo los IDs de amigos
   };
 };
