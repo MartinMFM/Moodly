@@ -20,12 +20,13 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
+import UserProfileModal from "./comunidad/components/UserProfileModal";
 import { Ionicons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useCommunity } from "./comunidad/hooks/useCommunity";
 import { useGroups } from "./comunidad/hooks/useGroups";
 import { useFriends } from "./comunidad/hooks/useFriends";
-
+import { useFriendProfile } from "./comunidad/hooks/useFriendProfile";
 const { width } = Dimensions.get("window");
 
 const AddFriendsModal = ({
@@ -135,7 +136,8 @@ const Comunidad = ({ user }) => {
   const [loadingMembers, setLoadingMembers] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
-
+  const [selectedUserId, setSelectedUserId] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   // Referencia para el FlatList de mensajes
   const messagesListRef = useRef(null);
 
@@ -180,6 +182,18 @@ const Comunidad = ({ user }) => {
     respondToRequest,
     loadFriendsData,
   } = useFriends(user?.id);
+
+  const {
+    profile,
+    loading: profileLoading,
+    error: profileError,
+    friendshipStatus,
+    isLoadingAction,
+    loadProfile,
+    sendFriendRequest: sendProfileFriendRequest,
+    acceptFriendRequest,
+    removeFriend,
+  } = useFriendProfile(user?.id);
 
   // Función para obtener el avatar del usuario
   const getUserAvatar = useCallback(() => {
@@ -486,6 +500,13 @@ const Comunidad = ({ user }) => {
     }
   };
 
+  // Función para manejar la selección de usuario
+  const handleUserSelect = async (userId) => {
+    setSelectedUserId(userId);
+    await loadProfile(userId);
+    setShowProfileModal(true);
+  };
+
   // Componentes de renderizado
   const renderPost = useCallback(
     ({ item, index }) => (
@@ -494,16 +515,20 @@ const Comunidad = ({ user }) => {
         entering={FadeInDown.duration(400).delay(index * 100)}
       >
         <View style={styles.postHeader}>
-          <Image
-            source={{
-              uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
-            }}
-            style={styles.avatar}
-          />
+          <TouchableOpacity onPress={() => handleUserSelect(item.user_id)}>
+            <Image
+              source={{
+                uri: item.user?.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+              }}
+              style={styles.avatar}
+            />
+          </TouchableOpacity>
           <View style={styles.postUserInfo}>
-            <Text style={styles.userName}>
-              {item.user?.nombre || "Usuario"}
-            </Text>
+            <TouchableOpacity onPress={() => handleUserSelect(item.user_id)}>
+              <Text style={styles.userName}>
+                {item.user?.nombre || "Usuario"}
+              </Text>
+            </TouchableOpacity>
             <View style={styles.moodTimeContainer}>
               <Ionicons name="time-outline" size={14} color="#8F9BB3" />
               <Text style={styles.postTime}>
@@ -778,12 +803,13 @@ const Comunidad = ({ user }) => {
       <View style={styles.friendRequestItem}>
         <Image
           source={{
-            uri: item.sender.avatar_url || "https://i.imgur.com/mCHMpLT.png",
+            uri:
+              item.senderData.avatar_url || "https://i.imgur.com/mCHMpLT.png",
           }}
           style={styles.smallAvatar}
         />
         <View style={styles.friendRequestInfo}>
-          <Text style={styles.userName}>{item.sender.nombre}</Text>
+          <Text style={styles.userName}>{item.senderData.nombre}</Text>
           <Text style={styles.requestText}>Quiere ser tu amigo</Text>
           <Text style={styles.requestTime}>
             {new Date(item.created_at).toLocaleDateString()}
@@ -827,7 +853,6 @@ const Comunidad = ({ user }) => {
               <Ionicons name="close" size={24} color="#8F9BB3" />
             </TouchableOpacity>
           </View>
-
           {loadingFriends ? (
             <ActivityIndicator size="large" color="#6B8BFF" />
           ) : friendRequests.length === 0 ? (
@@ -1457,6 +1482,16 @@ const Comunidad = ({ user }) => {
         renderUserSearchResult={renderUserSearchResult}
       />
       <NotificationsModal />
+      <UserProfileModal
+        visible={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        profile={profile}
+        friendshipStatus={friendshipStatus}
+        isLoadingAction={isLoadingAction}
+        onSendRequest={() => sendProfileFriendRequest(selectedUserId)}
+        onAcceptRequest={() => acceptFriendRequest(selectedUserId)}
+        onRemoveFriend={() => removeFriend(selectedUserId)}
+      />
     </SafeAreaView>
   );
 };
