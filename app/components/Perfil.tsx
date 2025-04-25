@@ -17,6 +17,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { subirDatosBasicos } from "../utils/subirDatosSupabase";
 import { useAvatarUpload } from "./perfil/hooks/useAvatarUpload";
+import PremiumComparison from "./perfil/components/PremiumComparison";
 
 // Definir interfaz para el perfil
 interface ProfileData {
@@ -40,6 +41,7 @@ const Perfil = () => {
     favoriteActivity: "Meditación",
   });
   const { uploadAvatar, isUploading: isAvatarUploading } = useAvatarUpload();
+  const [showPremiumModal, setShowPremiumModal] = useState(false);
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -214,12 +216,23 @@ const Perfil = () => {
               <Text style={styles.profileEmail}>
                 {profile?.email || user?.email}
               </Text>
-              <TouchableOpacity
-                style={styles.editProfileButton}
-                onPress={handleEditProfile}
-              >
-                <Text style={styles.editProfileText}>Editar perfil</Text>
-              </TouchableOpacity>
+              {/* Contenedor de botones */}
+              <View style={styles.buttonsContainer}>
+                <TouchableOpacity
+                  style={styles.editProfileButton}
+                  onPress={handleEditProfile}
+                >
+                  <Text style={styles.editProfileText}>Editar perfil</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.premiumButton}
+                  onPress={() => setShowPremiumModal(true)}
+                >
+                  <Ionicons name="sparkles" size={16} color="#2E3A59" />
+                  <Text style={styles.premiumButtonText}>Premium</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </Animated.View>
@@ -328,6 +341,10 @@ const Perfil = () => {
           </TouchableOpacity>
         </Animated.View>
       </ScrollView>
+      {/* Modal de comparación de planes */}
+      {showPremiumModal && (
+        <PremiumComparison onClose={() => setShowPremiumModal(false)} />
+      )}
     </SafeAreaView>
   );
 };
@@ -557,6 +574,31 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     marginLeft: 8,
+  },
+  buttonsContainer: {
+    flexDirection: "row",
+    marginTop: 12,
+  },
+  editProfileButton: {
+    backgroundColor: "#F0F4FF",
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    marginRight: 10,
+  },
+  premiumButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFD700",
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+  },
+  premiumButtonText: {
+    color: "#2E3A59",
+    fontWeight: "600",
+    fontSize: 14,
+    marginLeft: 6,
   },
 });
 
