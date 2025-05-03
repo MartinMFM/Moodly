@@ -98,6 +98,7 @@ const ActivityDetails: React.FC<ActivityDetailsProps> = ({
   };
 
   const handlePrimaryAction = async () => {
+    console.log("Handling primary action for activity:", activity);
     try {
       if (currentCategory.id === "4" && activity.audio_url) {
         // Para audio, manejar reproducción/pausa

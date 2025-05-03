@@ -138,6 +138,9 @@ const Comunidad = ({ user }) => {
   const [friendSearchQuery, setFriendSearchQuery] = useState("");
   const [selectedUserId, setSelectedUserId] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showSearchInput, setShowSearchInput] = useState(false);
+  const [searchText, setSearchText] = useState("");
+
   // Referencia para el FlatList de mensajes
   const messagesListRef = useRef(null);
 
@@ -342,6 +345,10 @@ const Comunidad = ({ user }) => {
     }
   }, [selectedGroup, showGroupMembersModal]);
 
+  // Función para manejar la búsqueda
+  const handleSearch = (text) => {
+    setSearchText(text);
+  };
   // Funciones de interacción
   const handleCreatePost = async () => {
     if (!newPostText.trim()) return;
@@ -880,36 +887,74 @@ const Comunidad = ({ user }) => {
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Comunidad</Text>
-        <Text style={styles.headerSubtitle}>Conecta con otros</Text>
+        {showSearchInput ? (
+          <View style={styles.searchInputContainer}>
+            <TouchableOpacity
+              onPress={() => setShowSearchInput(false)}
+              style={styles.searchBackButton}
+            >
+              <Ionicons name="arrow-back" size={24} color="#6B8BFF" />
+            </TouchableOpacity>
+            <TextInput
+              style={styles.searchInputExpanded}
+              placeholder="Buscar en la comunidad..."
+              placeholderTextColor="#8F9BB3"
+              value={searchText}
+              onChangeText={handleSearch}
+              autoFocus
+              returnKeyType="search"
+            />
+            {searchText ? (
+              <TouchableOpacity
+                onPress={() => setSearchText("")}
+                style={styles.searchClearButton}
+              >
+                <Ionicons name="close-circle" size={20} color="#C5CEE0" />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            <Text style={styles.headerTitle}>Comunidad</Text>
+            <Text style={styles.headerSubtitle}>Conecta con otros</Text>
 
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.headerButton} activeOpacity={0.7}>
-            <Ionicons name="search-outline" size={22} color="#2E3A59" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.headerButton}
-            onPress={() => setShowAddFriendsModal(true)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="person-add-outline" size={22} color="#2E3A59" />
-          </TouchableOpacity>
-          {/* boton de notificaciones */}
-          <TouchableOpacity
-            style={styles.headerButton}
-            onPress={() => setShowNotifications(true)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="notifications-outline" size={22} color="#2E3A59" />
-            {friendRequests.length > 0 && (
-              <View style={styles.notificationBadge}>
-                <Text style={styles.notificationBadgeText}>
-                  {friendRequests.length}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={styles.headerButton}
+                onPress={() => setShowSearchInput(true)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="search-outline" size={22} color="#2E3A59" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.headerButton}
+                onPress={() => setShowAddFriendsModal(true)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="person-add-outline" size={22} color="#2E3A59" />
+              </TouchableOpacity>
+              {/* boton de notificaciones */}
+              <TouchableOpacity
+                style={styles.headerButton}
+                onPress={() => setShowNotifications(true)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="notifications-outline"
+                  size={22}
+                  color="#2E3A59"
+                />
+                {friendRequests.length > 0 && (
+                  <View style={styles.notificationBadge}>
+                    <Text style={styles.notificationBadgeText}>
+                      {friendRequests.length}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
       </View>
       {/* Tabs */}
       <View style={styles.tabsContainer}>
@@ -2206,7 +2251,7 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   userMessageContent: {
-    backgroundColor: "#6B8BFF",
+    backgroundColor: "#a7b9fc",
     borderBottomRightRadius: 4,
   },
   otherMessageContent: {
@@ -2394,6 +2439,32 @@ const styles = StyleSheet.create({
   addFriendsButtonText: {
     color: "#FFFFFF",
     fontWeight: "600",
+  },
+  searchInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F7F9FC",
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 2,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: "#EEF2FF",
+  },
+  searchInputExpanded: {
+    flex: 1,
+    fontSize: 16,
+    color: "#2E3A59",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  searchBackButton: {
+    marginRight: 8,
+    padding: 4,
+  },
+  searchClearButton: {
+    padding: 4,
+    marginLeft: 8,
   },
 });
 
