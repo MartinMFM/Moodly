@@ -46,6 +46,7 @@ export const useActivities = () => {
             category.activities?.map((activity) => ({
               ...activity,
               progress: 0,
+              content: activity.content,
             })) || [],
         }))
       );

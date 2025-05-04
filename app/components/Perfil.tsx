@@ -460,13 +460,13 @@ const styles = StyleSheet.create({
     color: "#8F9BB3",
     marginBottom: 12,
   },
-  editProfileButton: {
-    backgroundColor: "#F0F4FF",
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    alignSelf: "flex-start",
-  },
+  // editProfileButton: {
+  //   backgroundColor: "#F0F4FF",
+  //   paddingVertical: 8,
+  //   paddingHorizontal: 16,
+  //   borderRadius: 8,
+  //   alignSelf: "flex-start",
+  // },
   editProfileText: {
     color: "#6B8BFF",
     fontWeight: "600",

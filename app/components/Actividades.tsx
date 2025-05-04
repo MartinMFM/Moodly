@@ -57,6 +57,19 @@ const Actividades = () => {
     saveDailyMood,
   } = useActivities();
 
+  // // Si quieres verlos como string legible:
+  // console.log(
+  //   "Activities by category (stringified):",
+  //   JSON.stringify(
+  //     categories.map((cat) => ({
+  //       category: cat.title,
+  //       activities: cat.activities ? cat.activities : [],
+  //     })),
+  //     null,
+  //     2
+  //   )
+  // );
+
   const handleActivityPress = (activity: Activity) => {
     setSelectedActivity(activity);
   };

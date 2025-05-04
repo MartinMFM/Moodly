@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { Audio } from "expo-av";
 import Slider from "@react-native-community/slider";
+import ActivityReader from "./components/ArticleReader";
 
 const { width, height } = Dimensions.get("window");
 
@@ -34,6 +35,7 @@ interface ActivityDetailsProps {
     image: string;
     audio_url?: string;
     progress?: number;
+    content?: string;
   };
   currentCategory: {
     id: string;
@@ -60,6 +62,7 @@ const ActivityDetails: React.FC<ActivityDetailsProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [progressUpdated, setProgressUpdated] = useState(false);
   const progressUpdateTimeout = useRef<NodeJS.Timeout | null>(null);
+  const [showReader, setShowReader] = useState(false);
 
   const headerStyle = useAnimatedStyle(() => ({
     opacity: interpolate(scrollY.value, [0, 100], [1, 0.8], Extrapolate.CLAMP),
@@ -98,7 +101,6 @@ const ActivityDetails: React.FC<ActivityDetailsProps> = ({
   };
 
   const handlePrimaryAction = async () => {
-    console.log("Handling primary action for activity:", activity);
     try {
       if (currentCategory.id === "4" && activity.audio_url) {
         // Para audio, manejar reproducción/pausa
@@ -113,6 +115,9 @@ const ActivityDetails: React.FC<ActivityDetailsProps> = ({
         if (success) {
           setProgressUpdated(true);
           setTimeout(() => setProgressUpdated(false), 2000);
+        }
+        if (currentCategory.id === "3") {
+          setShowReader(true); // Mostrar el lector
         }
       }
     } catch (error) {
@@ -233,187 +238,214 @@ const ActivityDetails: React.FC<ActivityDetailsProps> = ({
       entering={FadeIn.duration(300)}
       exiting={FadeOut.duration(200)}
     >
-      <StatusBar barStyle="light-content" />
+      {showReader ? (
+        <ActivityReader
+          content={activity.content ?? ""}
+          title={activity.title}
+          key={activity.id}
+          onClose={() => setShowReader(false)}
+        />
+      ) : (
+        <>
+          <StatusBar barStyle="light-content" />
 
-      <Animated.View style={[styles.detailsHeaderContainer, headerStyle]}>
-        <TouchableOpacity style={styles.backButton} onPress={onClose}>
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.detailsActionButton}>
-          <Ionicons name="share-outline" size={24} color="#FFFFFF" />
-        </TouchableOpacity>
-      </Animated.View>
+          <Animated.View style={[styles.detailsHeaderContainer, headerStyle]}>
+            <TouchableOpacity style={styles.backButton} onPress={onClose}>
+              <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.detailsActionButton}>
+              <Ionicons name="share-outline" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+          </Animated.View>
 
-      <Animated.ScrollView
-        style={styles.detailsScrollView}
-        showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onScroll={(event) => {
-          scrollY.value = event.nativeEvent.contentOffset.y;
-        }}
-      >
-        <Animated.View style={[styles.detailsImageContainer, imageOpacity]}>
-          {activity.image ? (
-            <Image
-              source={{ uri: activity.image }}
-              style={styles.detailsImage}
-            />
-          ) : (
-            <LinearGradient
-              colors={[currentCategory.color, `${currentCategory.color}80`]}
-              style={styles.detailsImagePlaceholder}
-            >
-              <Ionicons
-                name={currentCategory.tabIcon}
-                size={70}
-                color="#FFFFFF"
-              />
-            </LinearGradient>
-          )}
-
-          <LinearGradient
-            colors={["transparent", "rgba(0,0,0,0.7)"]}
-            style={styles.detailsGradientOverlay}
-          />
-
-          <View style={styles.detailsTitleContainer}>
-            <Text style={styles.detailsTitle}>{activity.title}</Text>
-            <View style={styles.detailsMetaContainer}>
-              <View style={styles.detailsMeta}>
-                <Ionicons name="time-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.detailsDuration}>{activity.duration}</Text>
-              </View>
-
-              <TouchableOpacity style={styles.favoriteButtonDetails}>
-                <Ionicons
-                  name={activity.favorite ? "heart" : "heart-outline"}
-                  size={24}
-                  color={activity.favorite ? "#FF6B6B" : "#FFFFFF"}
+          <Animated.ScrollView
+            style={styles.detailsScrollView}
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={(event) => {
+              scrollY.value = event.nativeEvent.contentOffset.y;
+            }}
+          >
+            <Animated.View style={[styles.detailsImageContainer, imageOpacity]}>
+              {activity.image ? (
+                <Image
+                  source={{ uri: activity.image }}
+                  style={styles.detailsImage}
                 />
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Animated.View>
-
-        <View style={styles.detailsContentContainer}>
-          <Text style={styles.detailsDescriptionTitle}>Descripción</Text>
-          <Text style={styles.detailsDescription}>{activity.description}</Text>
-
-          <View style={styles.actionButtonsContainer}>
-            {currentCategory.id === "4" && activity.audio_url ? (
-              <View style={styles.audioPlayerContainer}>
-                <TouchableOpacity
-                  onPress={isPlaying ? pauseSound : playSound}
-                  style={styles.playButton}
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <Ionicons
-                      name={isPlaying ? "pause" : "play"}
-                      size={28}
-                      color="#FFFFFF"
-                    />
-                  )}
-                </TouchableOpacity>
-
-                <View style={styles.progressContainer}>
-                  <Text style={styles.timeText}>{formatTime(position)}</Text>
-                  <Slider
-                    style={styles.progressBar}
-                    minimumValue={0}
-                    maximumValue={duration}
-                    value={position}
-                    onSlidingComplete={handleSliderValueChange}
-                    minimumTrackTintColor="#FFFFFF"
-                    maximumTrackTintColor="rgba(255,255,255,0.5)"
-                    thumbTintColor="#FFFFFF"
-                    disabled={duration === 0 || isLoading}
-                  />
-                  <Text style={styles.timeText}>{formatTime(duration)}</Text>
-                </View>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={styles.primaryActionButton}
-                onPress={handlePrimaryAction}
-              >
+              ) : (
                 <LinearGradient
-                  colors={["#6B8BFF", "#A78BFA"]}
-                  style={styles.gradientButton}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
+                  colors={[currentCategory.color, `${currentCategory.color}80`]}
+                  style={styles.detailsImagePlaceholder}
                 >
                   <Ionicons
-                    name={currentCategory.id === "3" ? "book-outline" : "play"}
-                    size={22}
+                    name={currentCategory.tabIcon}
+                    size={70}
                     color="#FFFFFF"
                   />
-                  <Text style={styles.actionButtonText}>
-                    {currentCategory.id === "3" ? "Leer artículo" : "Iniciar"}
-                  </Text>
                 </LinearGradient>
-              </TouchableOpacity>
-            )}
+              )}
 
-            <TouchableOpacity style={styles.secondaryActionButton}>
-              <Ionicons name="download-outline" size={22} color="#6B8BFF" />
-            </TouchableOpacity>
-          </View>
+              <LinearGradient
+                colors={["transparent", "rgba(0,0,0,0.7)"]}
+                style={styles.detailsGradientOverlay}
+              />
 
-          {progressUpdated && (
-            <View style={styles.progressUpdatedFeedback}>
-              <Text style={styles.progressUpdatedText}>Progreso guardado</Text>
-            </View>
-          )}
-
-          <View style={styles.recommendationsContainer}>
-            <Text style={styles.recommendationsTitle}>Recomendado para ti</Text>
-            <Animated.ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.recommendationsScroll}
-            >
-              {currentCategory.activities
-                ?.filter((item) => item.id !== activity.id)
-                ?.slice(0, 3)
-                ?.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={styles.recommendedItem}
-                  >
-                    {item.image ? (
-                      <Image
-                        source={{ uri: item.image }}
-                        style={styles.recommendedImage}
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          styles.recommendedImage,
-                          { backgroundColor: "#E1E6EF" },
-                        ]}
-                      >
-                        <Ionicons
-                          name="image-outline"
-                          size={20}
-                          color="#A0A0A0"
-                        />
-                      </View>
-                    )}
-                    <Text style={styles.recommendedTitle} numberOfLines={2}>
-                      {item.title}
+              <View style={styles.detailsTitleContainer}>
+                <Text style={styles.detailsTitle}>{activity.title}</Text>
+                <View style={styles.detailsMetaContainer}>
+                  <View style={styles.detailsMeta}>
+                    <Ionicons name="time-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.detailsDuration}>
+                      {activity.duration}
                     </Text>
-                    <Text style={styles.recommendedDuration}>
-                      {item.duration}
-                    </Text>
+                  </View>
+
+                  <TouchableOpacity style={styles.favoriteButtonDetails}>
+                    <Ionicons
+                      name={activity.favorite ? "heart" : "heart-outline"}
+                      size={24}
+                      color={activity.favorite ? "#FF6B6B" : "#FFFFFF"}
+                    />
                   </TouchableOpacity>
-                ))}
-            </Animated.ScrollView>
-          </View>
-        </View>
-      </Animated.ScrollView>
+                </View>
+              </View>
+            </Animated.View>
+
+            <View style={styles.detailsContentContainer}>
+              <Text style={styles.detailsDescriptionTitle}>Descripción</Text>
+              <Text style={styles.detailsDescription}>
+                {activity.description}
+              </Text>
+
+              <View style={styles.actionButtonsContainer}>
+                {currentCategory.id === "4" && activity.audio_url ? (
+                  <View style={styles.audioPlayerContainer}>
+                    <TouchableOpacity
+                      onPress={isPlaying ? pauseSound : playSound}
+                      style={styles.playButton}
+                      disabled={isLoading}
+                    >
+                      {isLoading ? (
+                        <ActivityIndicator color="#FFFFFF" />
+                      ) : (
+                        <Ionicons
+                          name={isPlaying ? "pause" : "play"}
+                          size={28}
+                          color="#FFFFFF"
+                        />
+                      )}
+                    </TouchableOpacity>
+
+                    <View style={styles.progressContainer}>
+                      <Text style={styles.timeText}>
+                        {formatTime(position)}
+                      </Text>
+                      <Slider
+                        style={styles.progressBar}
+                        minimumValue={0}
+                        maximumValue={duration}
+                        value={position}
+                        onSlidingComplete={handleSliderValueChange}
+                        minimumTrackTintColor="#FFFFFF"
+                        maximumTrackTintColor="rgba(255,255,255,0.5)"
+                        thumbTintColor="#FFFFFF"
+                        disabled={duration === 0 || isLoading}
+                      />
+                      <Text style={styles.timeText}>
+                        {formatTime(duration)}
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.primaryActionButton}
+                    onPress={handlePrimaryAction}
+                  >
+                    <LinearGradient
+                      colors={["#6B8BFF", "#A78BFA"]}
+                      style={styles.gradientButton}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                    >
+                      <Ionicons
+                        name={
+                          currentCategory.id === "3" ? "book-outline" : "play"
+                        }
+                        size={22}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.actionButtonText}>
+                        {currentCategory.id === "3"
+                          ? "Leer artículo"
+                          : "Iniciar"}
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity style={styles.secondaryActionButton}>
+                  <Ionicons name="download-outline" size={22} color="#6B8BFF" />
+                </TouchableOpacity>
+              </View>
+
+              {progressUpdated && (
+                <View style={styles.progressUpdatedFeedback}>
+                  <Text style={styles.progressUpdatedText}>
+                    Progreso guardado
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.recommendationsContainer}>
+                <Text style={styles.recommendationsTitle}>
+                  Recomendado para ti
+                </Text>
+                <Animated.ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.recommendationsScroll}
+                >
+                  {currentCategory.activities
+                    ?.filter((item) => item.id !== activity.id)
+                    ?.slice(0, 3)
+                    ?.map((item) => (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={styles.recommendedItem}
+                      >
+                        {item.image ? (
+                          <Image
+                            source={{ uri: item.image }}
+                            style={styles.recommendedImage}
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              styles.recommendedImage,
+                              { backgroundColor: "#E1E6EF" },
+                            ]}
+                          >
+                            <Ionicons
+                              name="image-outline"
+                              size={20}
+                              color="#A0A0A0"
+                            />
+                          </View>
+                        )}
+                        <Text style={styles.recommendedTitle} numberOfLines={2}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.recommendedDuration}>
+                          {item.duration}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                </Animated.ScrollView>
+              </View>
+            </View>
+          </Animated.ScrollView>
+        </>
+      )}
     </Animated.View>
   );
 };

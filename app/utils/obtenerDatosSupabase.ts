@@ -10,6 +10,7 @@ export interface Activity {
   audio_url?: string;
   category_id?: string;
   favorite?: boolean; // Ahora es opcional y se calcula dinámicamente
+  content?: string;
 }
 
 export interface Category {
@@ -30,6 +31,7 @@ export interface ActivityHistory {
   activity_title?: string;
   activity_duration?: string;
   category_name?: string;
+  content?: string;
 }
 
 // Interface simplificada
@@ -59,7 +61,8 @@ export const fetchCategoriesWithActivities = async (
           description,
           image,
           audio_url,
-          category_id
+          category_id,
+          content
         )
       `
       )
