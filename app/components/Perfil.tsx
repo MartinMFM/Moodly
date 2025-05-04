@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   View,
   Text,
@@ -17,7 +17,8 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Animated, { FadeIn, FadeInUp } from "react-native-reanimated";
 import { subirDatosBasicos } from "../utils/subirDatosSupabase";
 import { useAvatarUpload } from "./perfil/hooks/useAvatarUpload";
-import PremiumComparison from "./perfil/components/PremiumComparison";
+import { Button, Badge, Surface } from "react-native-paper";
+import { LinearGradient } from "expo-linear-gradient";
 
 // Definir interfaz para el perfil
 interface ProfileData {
@@ -34,6 +35,9 @@ const Perfil = () => {
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showPremium, setShowPremium] = useState(false);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const premiumSectionRef = useRef<View>(null);
   const [stats, setStats] = useState({
     activitiesCompleted: 0,
     streak: 0,
@@ -41,7 +45,6 @@ const Perfil = () => {
     favoriteActivity: "Meditación",
   });
   const { uploadAvatar, isUploading: isAvatarUploading } = useAvatarUpload();
-  const [showPremiumModal, setShowPremiumModal] = useState(false);
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -133,6 +136,20 @@ const Perfil = () => {
     alert(exito ? "Datos subidos!" : "Error al subir datos");
   };
 
+  const handleTogglePremium = () => {
+    setShowPremium(!showPremium);
+    
+    // Si estamos mostrando la sección premium, damos tiempo para que se renderice
+    // y luego hacemos scroll hasta ella
+    if (!showPremium) {
+      setTimeout(() => {
+        premiumSectionRef.current?.measure((x, y, width, height, pageX, pageY) => {
+          scrollViewRef.current?.scrollTo({ y: pageY - 120, animated: true });
+        });
+      }, 100);
+    }
+  };
+
   const renderMenuItem = (
     icon: string,
     title: string,
@@ -178,6 +195,7 @@ const Perfil = () => {
       </View>
 
       <ScrollView
+        ref={scrollViewRef}
         style={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
@@ -226,11 +244,16 @@ const Perfil = () => {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.premiumButton}
-                  onPress={() => setShowPremiumModal(true)}
+                  style={styles.premiumButtonUpdated}
+                  onPress={handleTogglePremium}
                 >
-                  <Ionicons name="sparkles" size={16} color="#2E3A59" />
-                  <Text style={styles.premiumButtonText}>Premium</Text>
+                  <LinearGradient
+                    colors={['#FFD700', '#FFC107']}
+                    style={styles.premiumGradient}
+                  >
+                    <Ionicons name="sparkles" size={16} color="#2E3A59" />
+                    <Text style={styles.premiumButtonText}>Premium</Text>
+                  </LinearGradient>
                 </TouchableOpacity>
               </View>
             </View>
@@ -300,6 +323,91 @@ const Perfil = () => {
           </View>
         </Animated.View>
 
+        {/* Sección Premium (condicional) */}
+        {showPremium && (
+          <Animated.View 
+            ref={premiumSectionRef}
+            style={styles.premiumSection}
+            entering={FadeInUp.duration(400)}
+          >
+            <View style={styles.premiumHeaderRow}>
+              <Text style={styles.sectionTitle}>Plan Premium</Text>
+              <TouchableOpacity 
+                style={styles.closePremiumButton}
+                onPress={() => setShowPremium(false)}
+              >
+                <Ionicons name="close" size={24} color="#8F9BB3" />
+              </TouchableOpacity>
+            </View>
+            
+            <Surface style={styles.premiumCard}>
+              <LinearGradient
+                colors={['#7A6CFF', '#6B8BFF', '#5EAAFF']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.premiumBanner}
+              >
+                <View style={styles.premiumBannerContent}>
+                  <Ionicons name="sparkles" size={32} color="#FFD700" />
+                  <View style={styles.premiumTextContainer}>
+                    <Text style={styles.premiumTitle}>Mejora a Premium</Text>
+                    <Text style={styles.premiumSubtitle}>Desbloquea todo el potencial de Moodly</Text>
+                  </View>
+                </View>
+              </LinearGradient>
+
+              <View style={styles.premiumFeatures}>
+                {[
+                  { title: 'Mensajes ilimitadas', icon: 'infinite-outline' },
+                  { title: 'Sin anuncios', icon: 'shield-checkmark-outline' },
+                  { title: 'Contenido exclusivo', icon: 'star-outline' },
+                  { title: 'Descargas offline', icon: 'cloud-download-outline' },
+                  { title: 'Estadísticas avanzadas', icon: 'stats-chart-outline' }
+                ].map((feature, index) => (
+                  <View key={index} style={styles.premiumFeatureItem}>
+                    <Ionicons name={feature.icon as any} size={22} color="#6B8BFF" />
+                    <Text style={styles.premiumFeatureText}>{feature.title}</Text>
+                    <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.pricingContainer}>
+                <View style={styles.priceCard}>
+                  <Text style={styles.planName}>Mensual</Text>
+                  <Text style={styles.planPrice}>$4.99<Text style={styles.planPeriod}>/mes</Text></Text>
+                  <Button 
+                    mode="outlined" 
+                    style={[styles.planButton, {borderColor: '#6B8BFF'}]} 
+                    labelStyle={{color: '#6B8BFF'}}
+                  >
+                    Elegir
+                  </Button>
+                </View>
+                
+                <View style={[styles.priceCard, styles.bestValueCard]}>
+                  <Badge style={styles.bestValueBadge}>Mejor opción</Badge>
+                  <Text style={styles.planName}>Anual</Text>
+                  <Text style={styles.planPrice}>$39.99<Text style={styles.planPeriod}>/año</Text></Text>
+                  <Text style={styles.savingsText}>¡Ahorra un 30%!</Text>
+                  <Button 
+                    mode="contained" 
+                    style={styles.planButton} 
+                    buttonColor="#6B8BFF"
+                    textColor="#FFFFFF"
+                  >
+                    Elegir
+                  </Button>
+                </View>
+              </View>
+
+              <TouchableOpacity style={styles.restorePurchaseButton}>
+                <Text style={styles.restorePurchaseText}>Restaurar compras</Text>
+              </TouchableOpacity>
+            </Surface>
+          </Animated.View>
+        )}
+
         {/* Menú de opciones */}
         <Animated.View
           style={styles.menuContainer}
@@ -341,10 +449,6 @@ const Perfil = () => {
           </TouchableOpacity>
         </Animated.View>
       </ScrollView>
-      {/* Modal de comparación de planes */}
-      {showPremiumModal && (
-        <PremiumComparison onClose={() => setShowPremiumModal(false)} />
-      )}
     </SafeAreaView>
   );
 };
@@ -460,13 +564,6 @@ const styles = StyleSheet.create({
     color: "#8F9BB3",
     marginBottom: 12,
   },
-  // editProfileButton: {
-  //   backgroundColor: "#F0F4FF",
-  //   paddingVertical: 8,
-  //   paddingHorizontal: 16,
-  //   borderRadius: 8,
-  //   alignSelf: "flex-start",
-  // },
   editProfileText: {
     color: "#6B8BFF",
     fontWeight: "600",
@@ -599,6 +696,145 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontSize: 14,
     marginLeft: 6,
+  },
+  
+  // Nuevos estilos para la sección premium
+  premiumSection: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+  },
+  premiumHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  closePremiumButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#F0F4FF",
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  premiumCard: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    elevation: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  premiumBanner: {
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+  },
+  premiumBannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  premiumTextContainer: {
+    marginLeft: 16,
+  },
+  premiumTitle: {
+    fontSize: 22,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginBottom: 4,
+  },
+  premiumSubtitle: {
+    fontSize: 14,
+    color: '#FFFFFF',
+    opacity: 0.9,
+  },
+  premiumFeatures: {
+    padding: 20,
+  },
+  premiumFeatureItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F4FF',
+  },
+  premiumFeatureText: {
+    flex: 1,
+    fontSize: 16,
+    color: '#2E3A59',
+    marginLeft: 16,
+  },
+  pricingContainer: {
+    flexDirection: 'row',
+    padding: 20,
+    justifyContent: 'space-between',
+  },
+  priceCard: {
+    width: '47%',
+    borderWidth: 1,
+    borderColor: '#E4E9F2',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+  },
+  bestValueCard: {
+    borderColor: '#6B8BFF',
+    borderWidth: 2,
+    position: 'relative',
+    paddingTop: 20,
+  },
+  bestValueBadge: {
+    position: 'absolute',
+    top: -12,
+    backgroundColor: '#FFD700',
+    color: '#2E3A59',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  planName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#2E3A59',
+    marginBottom: 8,
+  },
+  planPrice: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#2E3A59',
+    marginBottom: 4,
+  },
+  planPeriod: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: '#8F9BB3',
+  },
+  savingsText: {
+    fontSize: 12,
+    color: '#00C853',
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  planButton: {
+    width: '100%',
+    marginTop: 10,
+    borderRadius: 8,
+  },
+  restorePurchaseButton: {
+    alignItems: 'center',
+    paddingVertical: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#F0F4FF',
+  },
+  restorePurchaseText: {
+    fontSize: 14,
+    color: '#6B8BFF',
+  },
+  premiumButtonUpdated: {
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  premiumGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
   },
 });
 
