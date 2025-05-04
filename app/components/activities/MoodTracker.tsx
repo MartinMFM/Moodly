@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   modalContainer: {
     flex: 1,
     backgroundColor: "#FFFFFF",
-    paddingTop: 50,
+    paddingTop: 10,
   },
   modalHeader: {
     flexDirection: "row",
