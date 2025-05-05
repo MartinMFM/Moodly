@@ -89,7 +89,6 @@ export default function Index() {
               style={styles.logo}
               source={require("./assets/images/logoapps.png")}
             />
-            <Text style={styles.appTitle}>Moodly</Text>
             <Text style={styles.appSubtitle}>Cuida tu bienestar emocional</Text>
           </Animated.View>
 
