@@ -395,7 +395,7 @@ const Perfil = () => {
                 <View style={styles.priceCard}>
                   <Text style={styles.planName}>Mensual</Text>
                   <Text style={styles.planPrice}>
-                    $4.99<Text style={styles.planPeriod}>/mes</Text>
+                    $99<Text style={styles.planPeriod}>/mes</Text>
                   </Text>
                   <Button
                     mode="outlined"
@@ -410,9 +410,9 @@ const Perfil = () => {
                   <Badge style={styles.bestValueBadge}>Mejor opción</Badge>
                   <Text style={styles.planName}>Anual</Text>
                   <Text style={styles.planPrice}>
-                    $39.99<Text style={styles.planPeriod}>/año</Text>
+                    $999<Text style={styles.planPeriod}>/año</Text>
                   </Text>
-                  <Text style={styles.savingsText}>¡Ahorra un 30%!</Text>
+                  <Text style={styles.savingsText}>¡Ahorra un 20%!</Text>
                   <Button
                     mode="contained"
                     style={styles.planButton}
